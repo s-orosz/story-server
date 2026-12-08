@@ -1,15 +1,21 @@
 import type { ReactNode } from "react";
+import ProfilePicture from "../profile/ProfilePicture";
+import type { ReaderProfile } from "../profile/types";
 
 type ServerSidebarProps = {
   name: string;
   description: string;
   children: ReactNode;
+  profile: ReaderProfile;
+  onEditProfile: () => void;
 };
 
 function ServerSidebar({
   name,
   description,
   children,
+  profile,
+  onEditProfile,
 }: ServerSidebarProps) {
   return (
     <aside className="channel-sidebar" aria-label="Server navigation">
@@ -20,16 +26,23 @@ function ServerSidebar({
 
       {children}
 
-      <div className="reader-profile">
-        <div className="avatar reader-avatar" aria-hidden="true">
-          Y
-        </div>
+      <button
+        type="button"
+        className="reader-profile reader-profile-button"
+        onClick={onEditProfile}
+        aria-label={`Edit profile for ${profile.displayName}`}
+      >
+        <ProfilePicture
+          picture={profile.picture}
+          size={40}
+          label={`${profile.displayName}'s profile picture`}
+        />
 
-        <div>
-          <p className="reader-name">You</p>
-          <p className="reader-status">Exploring the story</p>
-        </div>
-      </div>
+        <span className="reader-profile-details">
+          <span className="reader-name">{profile.displayName}</span>
+          <span className="reader-status">Edit your profile</span>
+        </span>
+      </button>
     </aside>
   );
 }

@@ -4,18 +4,21 @@ import type {
     StoryMessage,
 } from "../story/types";
 import Message from "./Message";
+import type { AvatarDocument } from "../avatar/types";
 
 
 type MessageFeedProps = {
   channel: Channel;
   messages: StoryMessage[];
   characters: Character[];
+  readerAvatar: AvatarDocument | null;
 };
 
 function MessageFeed({
   channel,
   messages,
   characters,
+  readerAvatar,
 }: MessageFeedProps) {
   return (
     <section
@@ -45,11 +48,12 @@ function MessageFeed({
             if (!author) return null;
 
             return (
-            <Message
+              <Message
                 key={message.id}
                 message={message}
                 author={author}
-            />
+                readerAvatar={readerAvatar}
+              />
             );
         })}
       </ol>

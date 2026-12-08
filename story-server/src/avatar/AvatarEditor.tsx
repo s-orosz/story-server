@@ -1,55 +1,292 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import AvatarPreview from "./AvatarPreview";
-import { generateAvatarCss, getShapeStyle } from "./generateCSS";
-import { AVATAR_SIZE } from "./types";
+import {
+  generateAvatarCSS,
+  generateCompactAvatarCSS,
+  getShapeStyle,
+} from "./generateCSS";
+import {
+  AVATAR_SIZE,
+  ensureAvatarLayers,
+  getNextLayerId,
+  getTrianglePoints,
+} from "./types";
 import type {
+  AvatarReferenceImage,
   AvatarDocument,
+  AvatarPoint,
   AvatarShape,
   AvatarShapeKind,
+  TrianglePoints,
 } from "./types";
+import { getSelectionOutlinePath } from "./selectionGeometry";
+import {
+  downloadAvatarDocument,
+  importAvatarFile,
+} from "./avatarFiles";
 
 type AvatarEditorProps = {
   document: AvatarDocument;
   onChange: (document: AvatarDocument) => void;
+  onSave: () => string;
 };
 
 type DragState = {
-    pointerId: number;
-    startPointerX: number;
-    startPointerY: number;
-    shapes: {
-      id: string;
-      x: number;
-      y: number;
-    }[];
-  };
+  pointerId: number;
+  startPointerX: number;
+  startPointerY: number;
+  shapes: {
+    id: string;
+    x: number;
+    y: number;
+  }[];
+};
 
 type NumericField = "x" | "y" | "width" | "height" | "rotation";
 
-function AvatarEditor({ document, onChange }: AvatarEditorProps) {
-    const [selectedShapeIds, setSelectedShapeIds] = useState<string[]>([]);
-    const [draggedLayerId, setDraggedLayerId] = useState<string | null>(null);
-    
-    const dragRef = useRef<DragState | null>(null);
-    
-    const selectedShapes = document.shapes.filter((shape) =>
-      selectedShapeIds.includes(shape.id),
-    );
-    
-    // Show individual property fields only for a single selection.
-    const selectedShape =
-      selectedShapes.length === 1 ? selectedShapes[0] : undefined;
-    
-    function selectShape(shapeId: string, additive: boolean) {
-      setSelectedShapeIds((current) => {
-        if (!additive) return [shapeId];
-    
-        return current.includes(shapeId)
-          ? current.filter((id) => id !== shapeId)
-          : [...current, shapeId];
-      });
+type DrawingTool = "select" | AvatarShapeKind;
+
+type DrawingGesture = {
+  pointerId: number;
+  kind: "rectangle" | "ellipse";
+  start: AvatarPoint;
+};
+
+function AvatarEditor({
+  document,
+  onChange,
+  onSave,
+}: AvatarEditorProps) {
+  const [selectedShapeIds, setSelectedShapeIds] = useState<string[]>([]);
+  const [draggedLayerId, setDraggedLayerId] = useState<string | null>(null);
+  const [draggedGroupId, setDraggedGroupId] =
+    useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState("");
+
+  const dragRef = useRef<DragState | null>(null);
+
+  const selectedShapes = document.shapes.filter((shape) =>
+    selectedShapeIds.includes(shape.id),
+  );
+
+  // Show individual property fields only for a single selection.
+  const selectedShape =
+    selectedShapes.length === 1 ? selectedShapes[0] : undefined;
+
+  const [activeTool, setActiveTool] =
+    useState<DrawingTool>("select");
+
+  const [drawingPreview, setDrawingPreview] =
+    useState<AvatarShape | null>(null);
+
+  const [triangleClicks, setTriangleClicks] =
+    useState<AvatarPoint[]>([]);
+
+  const [drawingMessage, setDrawingMessage] = useState("");
+
+  const selectionPath =
+    activeTool === "select"
+      ? getSelectionOutlinePath(selectedShapes)
+      : "";
+
+  const drawingGestureRef = useRef<DrawingGesture | null>(null);
+
+  const [isSelectionOutlineHidden, setIsSelectionOutlineHidden] =
+    useState(false);
+
+  const [activeLayerId, setActiveLayerId] = useState(
+    () => ensureAvatarLayers(document).layers![0].id,
+  );
+
+  const [renamingLayerId, setRenamingLayerId] =
+    useState<string | null>(null);
+
+  const [layerNameDraft, setLayerNameDraft] = useState("");
+
+  const layers = ensureAvatarLayers(document).layers!;
+
+  const resolvedActiveLayerId = layers.some(
+    (layer) => layer.id === activeLayerId,
+  )
+    ? activeLayerId
+    : layers[0].id;
+
+  const [referenceImage, setReferenceImage] =
+    useState<AvatarReferenceImage | null>(null);
+
+  const [referenceError, setReferenceError] = useState("");
+  const [isLoadingReference, setIsLoadingReference] = useState(false);
+
+  const [propertyError, setPropertyError] = useState("");
+
+  const selectionAnchorRef = useRef<string | null>(null);
+
+  const [exportName, setExportName] = useState("avatar");
+  const [avatarFileMessage, setAvatarFileMessage] = useState("");
+  const [isImportingAvatar, setIsImportingAvatar] = useState(false);
+
+  useEffect(() => {
+    function handleAltDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Alt") return;
+
+      const target = event.target;
+
+      // Preserve Alt behavior while editing fields.
+      if (
+        target instanceof HTMLElement &&
+        target.closest(
+          "input, textarea, select, [contenteditable]:not([contenteditable='false'])",
+        )
+      ) {
+        return;
+      }
+
+      // Try to prevent Alt from activating the browser menu.
+      event.preventDefault();
+      setIsSelectionOutlineHidden(true);
     }
+
+    function handleAltUp(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Alt") return;
+
+      event.preventDefault();
+      setIsSelectionOutlineHidden(false);
+    }
+
+    function restoreOutline() {
+      setIsSelectionOutlineHidden(false);
+    }
+
+    window.addEventListener("keydown", handleAltDown, true);
+    window.addEventListener("keyup", handleAltUp, true);
+    window.addEventListener("blur", restoreOutline);
+
+    return () => {
+      window.removeEventListener("keydown", handleAltDown, true);
+      window.removeEventListener("keyup", handleAltUp, true);
+      window.removeEventListener("blur", restoreOutline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const needsNumbering = document.shapes.some(
+      (shape) =>
+        !Number.isInteger(shape.labelNumber) ||
+        (shape.labelNumber ?? 0) < 1,
+    );
+
+    if (!needsNumbering) return;
+
+    const counters: Record<AvatarShapeKind, number> = {
+      rectangle: 0,
+      ellipse: 0,
+      triangle: 0,
+    };
+
+    // Preserve existing numbers and start new ones above them.
+    for (const shape of document.shapes) {
+      if (
+        Number.isInteger(shape.labelNumber) &&
+        (shape.labelNumber ?? 0) > 0
+      ) {
+        counters[shape.kind] = Math.max(
+          counters[shape.kind],
+          shape.labelNumber!,
+        );
+      }
+    }
+
+    const shapes = document.shapes.map((shape) => {
+      if (
+        Number.isInteger(shape.labelNumber) &&
+        (shape.labelNumber ?? 0) > 0
+      ) {
+        return shape;
+      }
+
+      counters[shape.kind] += 1;
+
+      return {
+        ...shape,
+        labelNumber: counters[shape.kind],
+      };
+    });
+
+    onChange({ ...document, shapes });
+  }, [document, onChange]);
+
+  useEffect(() => {
+    const migratedDocument = ensureAvatarLayers(document);
+
+    if (migratedDocument !== document) {
+      onChange(migratedDocument);
+    }
+  }, [document, onChange]);
+
+  useEffect(() => {
+    setPropertyError("");
+  }, [selectedShape?.id]);
+
+  function selectShape(
+    shapeId: string,
+    additive: boolean,
+    rangeSelection = false,
+  ) {
+    const clickedShape = document.shapes.find(
+      (shape) => shape.id === shapeId,
+    );
+  
+    if (!clickedShape) return;
+  
+    const anchorShape = document.shapes.find(
+      (shape) => shape.id === selectionAnchorRef.current,
+    );
+  
+    if (
+      rangeSelection &&
+      anchorShape &&
+      anchorShape.layerId === clickedShape.layerId
+    ) {
+      const layerShapes = document.shapes.filter(
+        (shape) => shape.layerId === clickedShape.layerId,
+      );
+  
+      const anchorIndex = layerShapes.findIndex(
+        (shape) => shape.id === anchorShape.id,
+      );
+  
+      const clickedIndex = layerShapes.findIndex(
+        (shape) => shape.id === clickedShape.id,
+      );
+  
+      const firstIndex = Math.min(anchorIndex, clickedIndex);
+      const lastIndex = Math.max(anchorIndex, clickedIndex);
+  
+      const rangeIds = layerShapes
+        .slice(firstIndex, lastIndex + 1)
+        .map((shape) => shape.id);
+  
+      // Add the whole range without removing existing selections.
+      setSelectedShapeIds((current) =>
+        Array.from(new Set([...current, ...rangeIds])),
+      );
+  
+      // Preserve the anchor for subsequent Shift-clicks.
+      return;
+    }
+  
+    // No valid same-layer anchor: select/toggle this shape normally.
+    selectionAnchorRef.current = shapeId;
+  
+    setSelectedShapeIds((current) => {
+      if (!additive) return [shapeId];
+  
+      return current.includes(shapeId)
+        ? current.filter((id) => id !== shapeId)
+        : [...current, shapeId];
+    });
+  }
 
 
   function updateShape(
@@ -64,24 +301,250 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
     });
   }
 
-  function addShape(kind: AvatarShapeKind) {
-    const shape: AvatarShape = {
-      id: crypto.randomUUID(),
+  function cancelDrawing() {
+    drawingGestureRef.current = null;
+    setDrawingPreview(null);
+    setTriangleClicks([]);
+    setDrawingMessage("");
+    setActiveTool("select");
+  }
+
+  function chooseTool(tool: DrawingTool) {
+    drawingGestureRef.current = null;
+    setDrawingPreview(null);
+    setTriangleClicks([]);
+    setDrawingMessage("");
+    setActiveTool(tool);
+  }
+
+  function getArtboardPoint(
+    event: PointerEvent<HTMLDivElement>,
+  ): AvatarPoint {
+    const bounds = event.currentTarget.getBoundingClientRect();
+
+    // Convert displayed coordinates to logical artboard coordinates.
+    return {
+      x: Math.round(
+        Math.max(
+          0,
+          Math.min(
+            AVATAR_SIZE,
+            ((event.clientX - bounds.left) / bounds.width) * AVATAR_SIZE,
+          ),
+        ),
+      ),
+      y: Math.round(
+        Math.max(
+          0,
+          Math.min(
+            AVATAR_SIZE,
+            ((event.clientY - bounds.top) / bounds.height) * AVATAR_SIZE,
+          ),
+        ),
+      ),
+    };
+  }
+
+  function createDraggedShape(
+    kind: "rectangle" | "ellipse",
+    start: AvatarPoint,
+    end: AvatarPoint,
+  ): AvatarShape {
+    return {
+      id: "drawing-preview",
       kind,
-      x: 78,
-      y: 78,
-      width: 100,
-      height: 100,
+      x: Math.min(start.x, end.x),
+      y: Math.min(start.y, end.y),
+      width: Math.max(1, Math.abs(end.x - start.x)),
+      height: Math.max(1, Math.abs(end.y - start.y)),
       rotation: 0,
       fill: "#6473c9",
     };
+  }
+
+  function finishShape(shape: AvatarShape) {
+    const nextNumber =
+      Math.max(
+        0,
+        ...document.shapes
+          .filter((item) => item.kind === shape.kind)
+          .map((item) => item.labelNumber ?? 0),
+      ) + 1;
+
+    const completedShape: AvatarShape = {
+      ...shape,
+      id: crypto.randomUUID(),
+      labelNumber: nextNumber,
+      layerId: resolvedActiveLayerId,
+    };
+
+    const normalizedDocument = ensureAvatarLayers(document);
+
+    const shapes = [...normalizedDocument.shapes];
+
+    // Insert after the last shape in the active layer.
+    const lastShapeIndex = shapes.reduce(
+      (lastIndex, item, index) =>
+        item.layerId === resolvedActiveLayerId ? index : lastIndex,
+      -1,
+    );
+
+    if (lastShapeIndex >= 0) {
+      shapes.splice(lastShapeIndex + 1, 0, completedShape);
+    } else {
+      // For an empty layer, insert before shapes in later layers.
+      const activeLayerIndex = layers.findIndex(
+        (layer) => layer.id === resolvedActiveLayerId,
+      );
+
+      const insertionIndex = shapes.findIndex((item) => {
+        const layerIndex = layers.findIndex(
+          (layer) => layer.id === item.layerId,
+        );
+
+        return layerIndex > activeLayerIndex;
+      });
+
+      shapes.splice(
+        insertionIndex === -1 ? shapes.length : insertionIndex,
+        0,
+        completedShape,
+      );
+    }
 
     onChange({
-      ...document,
-      shapes: [...document.shapes, shape],
+      ...normalizedDocument,
+      shapes,
     });
 
-    setSelectedShapeIds([shape.id]);
+    setSelectedShapeIds([completedShape.id]);
+    selectionAnchorRef.current = completedShape.id;
+    cancelDrawing();
+  }
+
+  function handleDrawingPointerDown(
+    event: PointerEvent<HTMLDivElement>,
+  ) {
+    if (!event.isPrimary || event.button !== 0) return;
+
+    event.preventDefault();
+
+    event.currentTarget
+      .closest<HTMLElement>(".avatar-editor")
+      ?.focus({ preventScroll: true });
+
+    const point = getArtboardPoint(event);
+
+    if (activeTool === "triangle") {
+      const nextPoints = [...triangleClicks, point];
+
+      if (nextPoints.length < 3) {
+        setTriangleClicks(nextPoints);
+        return;
+      }
+
+      const [a, b, c] = nextPoints;
+
+      const twiceArea =
+        (b.x - a.x) * (c.y - a.y) -
+        (b.y - a.y) * (c.x - a.x);
+
+      if (Math.abs(twiceArea) < 1) {
+        setDrawingMessage(
+          "These points form a line. Choose a different third point.",
+        );
+        return;
+      }
+
+      const x = Math.min(a.x, b.x, c.x);
+      const y = Math.min(a.y, b.y, c.y);
+      const width = Math.max(a.x, b.x, c.x) - x;
+      const height = Math.max(a.y, b.y, c.y) - y;
+
+      const points: TrianglePoints = [
+        {
+          x: ((a.x - x) / width) * 100,
+          y: ((a.y - y) / height) * 100,
+        },
+        {
+          x: ((b.x - x) / width) * 100,
+          y: ((b.y - y) / height) * 100,
+        },
+        {
+          x: ((c.x - x) / width) * 100,
+          y: ((c.y - y) / height) * 100,
+        },
+      ];
+
+      finishShape({
+        id: "drawing-preview",
+        kind: "triangle",
+        x,
+        y,
+        width,
+        height,
+        rotation: 0,
+        fill: "#6473c9",
+        points,
+      });
+
+      return;
+    }
+
+    if (activeTool === "rectangle" || activeTool === "ellipse") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+
+      drawingGestureRef.current = {
+        pointerId: event.pointerId,
+        kind: activeTool,
+        start: point,
+      };
+
+      setDrawingPreview(
+        createDraggedShape(activeTool, point, point),
+      );
+    }
+  }
+
+  function handleDrawingPointerMove(
+    event: PointerEvent<HTMLDivElement>,
+  ) {
+    const gesture = drawingGestureRef.current;
+
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    setDrawingPreview(
+      createDraggedShape(
+        gesture.kind,
+        gesture.start,
+        getArtboardPoint(event),
+      ),
+    );
+  }
+
+  function handleDrawingPointerUp(
+    event: PointerEvent<HTMLDivElement>,
+  ) {
+    const gesture = drawingGestureRef.current;
+
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    const end = getArtboardPoint(event);
+
+    // Ignore a click or an almost-zero-size drag.
+    if (
+      Math.abs(end.x - gesture.start.x) < 2 ||
+      Math.abs(end.y - gesture.start.y) < 2
+    ) {
+      drawingGestureRef.current = null;
+      setDrawingPreview(null);
+      setDrawingMessage("Drag to give the shape a width and height.");
+      return;
+    }
+
+    finishShape(
+      createDraggedShape(gesture.kind, gesture.start, end),
+    );
   }
 
   function updateSelectedColor(fill: string) {
@@ -95,62 +558,203 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
     });
   }
 
+  function updateSelectedOpacity(percent: number) {
+    if (!Number.isFinite(percent)) return;
+  
+    const opacity = Math.max(0, Math.min(100, percent)) / 100;
+  
+    onChange({
+      ...document,
+      shapes: document.shapes.map((shape) =>
+        selectedShapeIds.includes(shape.id)
+          ? { ...shape, opacity }
+          : shape,
+      ),
+    });
+  }
+
   function deleteSelectedShape() {
     if (selectedShapeIds.length === 0) return;
-  
+
     onChange({
       ...document,
       shapes: document.shapes.filter(
         (shape) => !selectedShapeIds.includes(shape.id),
       ),
     });
-  
+
     setSelectedShapeIds([]);
+    selectionAnchorRef.current = null;
   }
-  
+
+  function deleteLayerGroup(layerId: string) {
+    const normalizedDocument = ensureAvatarLayers(document);
+    const currentLayers = normalizedDocument.layers!;
+
+    // Never delete the last remaining layer.
+    if (currentLayers.length <= 1) return;
+
+    const layer = currentLayers.find((item) => item.id === layerId);
+
+    if (!layer) return;
+
+    const containedShapes = normalizedDocument.shapes.filter(
+      (shape) => shape.layerId === layerId,
+    );
+
+    if (containedShapes.length > 0) {
+      const confirmed = window.confirm(
+        `Delete "${layer.name}" and its ${containedShapes.length} ${containedShapes.length === 1 ? "shape" : "shapes"
+        }?\n\nThis cannot be undone.`,
+      );
+
+      if (!confirmed) return;
+    }
+
+    const remainingLayers = currentLayers.filter(
+      (item) => item.id !== layerId,
+    );
+
+    const deletedShapeIds = new Set(
+      containedShapes.map((shape) => shape.id),
+    );
+
+    onChange({
+      ...normalizedDocument,
+      layers: remainingLayers,
+      shapes: normalizedDocument.shapes.filter(
+        (shape) => shape.layerId !== layerId,
+      ),
+    });
+
+    setSelectedShapeIds((current) =>
+      current.filter((id) => !deletedShapeIds.has(id)),
+    );
+
+    if (resolvedActiveLayerId === layerId) {
+      setActiveLayerId(remainingLayers[0].id);
+    }
+
+    if (renamingLayerId === layerId) {
+      setRenamingLayerId(null);
+    }
+
+    if (draggedGroupId === layerId) {
+      setDraggedGroupId(null);
+    }
+
+    if (draggedLayerId && deletedShapeIds.has(draggedLayerId)) {
+      setDraggedLayerId(null);
+    }
+
+    // Cancel any unfinished drawing aimed at the deleted layer.
+    if (resolvedActiveLayerId === layerId) {
+      cancelDrawing();
+    }
+  }
+
   function reorderLayers(sourceId: string, targetId: string) {
     if (sourceId === targetId) return;
-  
+
+    const sourceShape = document.shapes.find(
+      (shape) => shape.id === sourceId,
+    );
+
+    const targetShape = document.shapes.find(
+      (shape) => shape.id === targetId,
+    );
+
+    if (
+      !sourceShape ||
+      !targetShape ||
+      sourceShape.layerId !== targetShape.layerId
+    ) {
+      return;
+    }
+
     // Dragging a selected layer moves the whole selected group.
     // Dragging an unselected layer moves only that layer.
     const movingIds = new Set(
       selectedShapeIds.includes(sourceId)
-        ? selectedShapeIds
+        ? document.shapes
+          .filter(
+            (shape) =>
+              selectedShapeIds.includes(shape.id) &&
+              shape.layerId === sourceShape.layerId,
+          )
+          .map((shape) => shape.id)
         : [sourceId],
     );
-  
+
     if (movingIds.has(targetId)) return;
-  
+
     const sourceIndex = document.shapes.findIndex(
       (shape) => shape.id === sourceId,
     );
     const targetIndex = document.shapes.findIndex(
       (shape) => shape.id === targetId,
     );
-  
+
     if (sourceIndex < 0 || targetIndex < 0) return;
-  
+
     const movingShapes = document.shapes.filter((shape) =>
       movingIds.has(shape.id),
     );
-  
+
     const remainingShapes = document.shapes.filter(
       (shape) => !movingIds.has(shape.id),
     );
-  
+
     const targetPosition = remainingShapes.findIndex(
       (shape) => shape.id === targetId,
     );
-  
+
     // Drop after the target when moving toward the front,
     // and before it when moving toward the back.
     const insertionIndex =
       sourceIndex < targetIndex ? targetPosition + 1 : targetPosition;
-  
+
     remainingShapes.splice(insertionIndex, 0, ...movingShapes);
-  
+
     onChange({ ...document, shapes: remainingShapes });
     setSelectedShapeIds(movingShapes.map((shape) => shape.id));
+  }
+
+  function reorderLayerGroups(sourceId: string, targetId: string) {
+    if (sourceId === targetId) return;
+
+    const normalizedDocument = ensureAvatarLayers(document);
+    const currentLayers = [...normalizedDocument.layers!];
+
+    const sourceIndex = currentLayers.findIndex(
+      (layer) => layer.id === sourceId,
+    );
+
+    const targetIndex = currentLayers.findIndex(
+      (layer) => layer.id === targetId,
+    );
+
+    if (sourceIndex < 0 || targetIndex < 0) return;
+
+    const [movingLayer] = currentLayers.splice(sourceIndex, 1);
+
+    // Moving down places it after the target.
+    // Moving up places it before the target.
+    currentLayers.splice(targetIndex, 0, movingLayer);
+
+    // Match the artwork's stacking order to the new layer order,
+    // preserving the order of shapes within each layer.
+    const shapes = currentLayers.flatMap((layer) =>
+      normalizedDocument.shapes.filter(
+        (shape) => shape.layerId === layer.id,
+      ),
+    );
+
+    onChange({
+      ...normalizedDocument,
+      layers: currentLayers,
+      shapes,
+    });
   }
 
   function updateNumber(field: NumericField, value: number) {
@@ -169,29 +773,30 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
     shape: AvatarShape,
   ) {
     if (!event.isPrimary || event.button !== 0) return;
-  
+
     event.preventDefault();
 
     event.currentTarget
       .closest<HTMLElement>(".avatar-editor")
       ?.focus({ preventScroll: true });
-  
-    const additive = event.ctrlKey || event.metaKey;
-  
+
+    const additive = event.ctrlKey || event.metaKey || event.shiftKey;
+
     // Modifier-click changes selection without starting a drag.
     if (additive) {
       selectShape(shape.id, true);
       return;
     }
-  
+
     const movingIds = selectedShapeIds.includes(shape.id)
       ? selectedShapeIds
       : [shape.id];
-  
+
     setSelectedShapeIds(movingIds);
-  
+    selectionAnchorRef.current = shape.id;
+
     event.currentTarget.setPointerCapture(event.pointerId);
-  
+
     dragRef.current = {
       pointerId: event.pointerId,
       startPointerX: event.clientX,
@@ -205,30 +810,30 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
         })),
     };
   }
-  
+
   function continueDrag(event: PointerEvent<HTMLButtonElement>) {
     const drag = dragRef.current;
-  
+
     if (!drag || drag.pointerId !== event.pointerId) return;
-  
+
     const deltaX = Math.round(event.clientX - drag.startPointerX);
     const deltaY = Math.round(event.clientY - drag.startPointerY);
-  
+
     const startingPositions = new Map(
       drag.shapes.map((shape) => [shape.id, shape]),
     );
-  
+
     onChange({
       ...document,
       shapes: document.shapes.map((shape) => {
         const start = startingPositions.get(shape.id);
-  
+
         return start
           ? {
-              ...shape,
-              x: start.x + deltaX,
-              y: start.y + deltaY,
-            }
+            ...shape,
+            x: start.x + deltaX,
+            y: start.y + deltaY,
+          }
           : shape;
       }),
     });
@@ -242,8 +847,8 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
 
   function handleEditorKeyDown(event: KeyboardEvent<HTMLElement>) {
     const target = event.target;
-  
-    // Keep normal typing and input behavior intact.
+
+    // Preserve normal typing and input behavior.
     if (
       target instanceof HTMLElement &&
       target.closest(
@@ -252,87 +857,337 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
     ) {
       return;
     }
-  
-    // Preserve browser and operating-system shortcuts.
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setIsSelectionOutlineHidden(false);
+
+      if (activeTool !== "select") {
+        cancelDrawing();
+      } else {
+        setSelectedShapeIds([]);
+        selectionAnchorRef.current = null;
+      }
+
+      return;
+    }
+
+    if (activeTool !== "select") return;
+
     if (event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
-  
+
     if (selectedShapes.length === 0) return;
 
     if (event.key === "Backspace" || event.key === "Delete") {
-        event.preventDefault();
-      
-        // Keep focus in the editor when a selected layer is removed.
-        event.currentTarget.focus({ preventScroll: true });
-      
-        deleteSelectedShape();
-        return;
-      }
-  
+      event.preventDefault();
+      event.currentTarget.focus({ preventScroll: true });
+      deleteSelectedShape();
+      return;
+    }
+
+    const distance = event.shiftKey ? 10 : 1;
+
     let deltaX = 0;
     let deltaY = 0;
-  
-    const distance = event.shiftKey ? 10 : 1;
-  
+
     switch (event.key.toLowerCase()) {
       case "arrowleft":
       case "a":
         deltaX = -distance;
         break;
-  
+
       case "arrowright":
       case "d":
         deltaX = distance;
         break;
-  
+
       case "arrowup":
       case "w":
         deltaY = -distance;
         break;
-  
+
       case "arrowdown":
       case "s":
         deltaY = distance;
         break;
-  
+
       default:
         return;
     }
-  
-    // Prevent arrow keys from scrolling the page.
-    event.preventDefault();
 
-    // Keep movement focused on the editor rather than a control.
+    event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
-  
+
     onChange({
       ...document,
       shapes: document.shapes.map((shape) =>
         selectedShapeIds.includes(shape.id)
           ? {
-              ...shape,
-              x: shape.x + deltaX,
-              y: shape.y + deltaY,
-            }
+            ...shape,
+            x: shape.x + deltaX,
+            y: shape.y + deltaY,
+          }
           : shape,
       ),
     });
   }
 
-  const canMoveBackward = document.shapes.some(
-    (shape, index) =>
-      selectedShapeIds.includes(shape.id) &&
-      index > 0 &&
-      !selectedShapeIds.includes(document.shapes[index - 1].id),
-  );
+  function addLayer() {
+    const normalizedDocument = ensureAvatarLayers(document);
+    const currentLayers = normalizedDocument.layers!;
+    const id = getNextLayerId(currentLayers);
+
+    onChange({
+      ...normalizedDocument,
+      layers: [
+        ...currentLayers,
+        {
+          id,
+          name: `Layer ${id}`,
+        },
+      ],
+    });
+
+    setActiveLayerId(id);
+  }
+
+  function startRenamingLayer(layerId: string) {
+    const layer = layers.find((item) => item.id === layerId);
+
+    if (!layer) return;
+
+    setLayerNameDraft(layer.name);
+    setRenamingLayerId(layer.id);
+  }
+
+  function finishRenamingLayer() {
+    if (!renamingLayerId) return;
+
+    const name = layerNameDraft.trim();
+
+    if (name) {
+      onChange({
+        ...document,
+        layers: layers.map((layer) =>
+          layer.id === renamingLayerId
+            ? { ...layer, name }
+            : layer,
+        ),
+      });
+    }
+
+    // A blank name cancels the rename.
+    setRenamingLayerId(null);
+  }
+
+  async function uploadReference(file: File) {
+    setReferenceError("");
+
+    if (file.size > 100 * 1024) {
+      setReferenceError("Choose a reference image no larger than 100 KiB.");
+      return;
+    }
+
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setReferenceError("Choose a PNG, JPEG, or WebP image.");
+      return;
+    }
+
+    setIsLoadingReference(true);
+
+    const objectUrl = URL.createObjectURL(file);
+
+    try {
+      const image = new Image();
+      image.src = objectUrl;
+      await image.decode();
+
+      const width = image.naturalWidth;
+      const height = image.naturalHeight;
+
+      if (
+        width === 0 ||
+        height === 0 ||
+        width > 4096 ||
+        height > 4096 ||
+        width * height > 16_000_000
+      ) {
+        throw new Error(
+          "Choose an image no larger than 4096 pixels on either side and 16 million pixels in total.",
+        );
+      }
+
+      // Re-encode a small version for use in the editor.
+      const scale = Math.min(1, 512 / Math.max(width, height));
+
+      const canvas = window.document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+
+      const context = canvas.getContext("2d");
+
+      if (!context) {
+        throw new Error("Your browser could not process this image.");
+      }
+
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      const displayScale = AVATAR_SIZE / Math.max(width, height);
+      const displayWidth = width * displayScale;
+      const displayHeight = height * displayScale;
+
+      setReferenceImage({
+        dataUrl: canvas.toDataURL("image/png"),
+        x: Math.round((AVATAR_SIZE - displayWidth) / 2),
+        y: Math.round((AVATAR_SIZE - displayHeight) / 2),
+        width: displayWidth,
+        height: displayHeight,
+        opacity: 0.4,
+      });
+    } catch (error) {
+      setReferenceError(
+        error instanceof Error
+          ? error.message
+          : "The reference image could not be loaded.",
+      );
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+      setIsLoadingReference(false);
+    }
+  }
+
+  function updateReference(
+    changes: Partial<AvatarReferenceImage>,
+  ) {
+    setReferenceImage((current) =>
+      current ? { ...current, ...changes } : current,
+    );
+  }
+
+  function updateTrianglePoint(
+    pointIndex: number,
+    axis: "x" | "y",
+    value: number,
+  ) {
+    if (
+      !selectedShape ||
+      selectedShape.kind !== "triangle" ||
+      !Number.isFinite(value)
+    ) {
+      return;
+    }
   
-  const canMoveForward = document.shapes.some(
-    (shape, index) =>
-      selectedShapeIds.includes(shape.id) &&
-      index < document.shapes.length - 1 &&
-      !selectedShapeIds.includes(document.shapes[index + 1].id),
-  );
+    // Convert the stored percentages into artboard coordinates.
+    const points = getTrianglePoints(selectedShape).map((point) => ({
+      x: selectedShape.x + (point.x / 100) * selectedShape.width,
+      y: selectedShape.y + (point.y / 100) * selectedShape.height,
+    }));
+  
+    points[pointIndex] = {
+      ...points[pointIndex],
+      [axis]: value,
+    };
+  
+    const [a, b, c] = points;
+  
+    const twiceArea =
+      (b.x - a.x) * (c.y - a.y) -
+      (b.y - a.y) * (c.x - a.x);
+  
+    if (Math.abs(twiceArea) < 0.000001) {
+      setPropertyError(
+        "The three points must form a triangle, not a straight line.",
+      );
+      return;
+    }
+  
+    const x = Math.min(a.x, b.x, c.x);
+    const y = Math.min(a.y, b.y, c.y);
+    const width = Math.max(a.x, b.x, c.x) - x;
+    const height = Math.max(a.y, b.y, c.y) - y;
+  
+    function toLocalPoint(point: AvatarPoint): AvatarPoint {
+      return {
+        x: ((point.x - x) / width) * 100,
+        y: ((point.y - y) / height) * 100,
+      };
+    }
+  
+    const localPoints: TrianglePoints = [
+      toLocalPoint(a),
+      toLocalPoint(b),
+      toLocalPoint(c),
+    ];
+  
+    setPropertyError("");
+  
+    updateShape(selectedShape.id, {
+      x,
+      y,
+      width,
+      height,
+      points: localPoints,
+    });
+  }
+
+  function exportAvatar() {
+    try {
+      downloadAvatarDocument(document, exportName);
+      setAvatarFileMessage("Avatar download requested.");
+    } catch (error) {
+      setAvatarFileMessage(
+        error instanceof Error
+          ? `Could not export avatar: ${error.message}`
+          : "Could not export avatar.",
+      );
+    }
+  }
+  
+  async function importAvatar(file: File) {
+    setAvatarFileMessage("");
+    setIsImportingAvatar(true);
+  
+    try {
+      const importedDocument = await importAvatarFile(file);
+  
+      const confirmed = window.confirm(
+        "Replace the current avatar draft with this file?\n\nUnsaved draft changes will be lost. Your saved profile will not change until you save the avatar.",
+      );
+  
+      if (!confirmed) return;
+  
+      cancelDrawing();
+  
+      dragRef.current = null;
+      selectionAnchorRef.current = null;
+  
+      setSelectedShapeIds([]);
+      setDraggedLayerId(null);
+      setDraggedGroupId(null);
+      setRenamingLayerId(null);
+      setPropertyError("");
+      setSaveMessage("");
+  
+      setActiveLayerId(importedDocument.layers![0].id);
+  
+      onChange(importedDocument);
+  
+      setExportName(file.name.replace(/\.json$/i, ""));
+      setAvatarFileMessage(
+        "Avatar imported into the editor draft. It has not been saved to your profile.",
+      );
+    } catch (error) {
+      setAvatarFileMessage(
+        error instanceof Error
+          ? `Could not import avatar: ${error.message}`
+          : "Could not import avatar.",
+      );
+    } finally {
+      setIsImportingAvatar(false);
+    }
+  }
 
   return (
     <section
@@ -351,52 +1206,131 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
 
       <div className="avatar-editor-layout">
         <div className="avatar-canvas-panel">
-          <div className="avatar-toolbar">
+          <div className="avatar-toolbar avatar-add-shapes">
             <button
-                type="button"
-                aria-label="add rectangle"
-                onClick={(event) => {
-                    addShape("rectangle");
+              type="button"
+              className="avatar-add-shape"
+              aria-label="Select and move shapes"
+              title="Select and move shapes"
+              aria-pressed={activeTool === "select"}
+              onClick={(event) => {
+                chooseTool("select");
 
-                    event.currentTarget
+                event.currentTarget
+                  .closest<HTMLElement>(".avatar-editor")
+                  ?.focus({ preventScroll: true });
+              }}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M5 3v17l5-5 4 7 3-2-4-7h7z" />
+              </svg>
+            </button>
+
+            {(["rectangle", "ellipse", "triangle"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="avatar-add-shape"
+                aria-label={`Draw ${kind}`}
+                title={`Draw ${kind}`}
+                aria-pressed={activeTool === kind}
+                onClick={(event) => {
+                  chooseTool(kind);
+
+                  event.currentTarget
                     .closest<HTMLElement>(".avatar-editor")
                     ?.focus({ preventScroll: true });
                 }}
-            >
-                Add rectangle
-            </button>
-            <button
-                type="button"
-                onClick={(event) => {
-                    addShape("ellipse");
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  {kind === "rectangle" && (
+                    <rect x="4" y="5" width="16" height="14" rx="1" />
+                  )}
 
-                    event.currentTarget
-                    .closest<HTMLElement>(".avatar-editor")
-                    ?.focus({ preventScroll: true });
-                }}
-            >
-                Add ellipse
-            </button>
+                  {kind === "ellipse" && (
+                    <ellipse cx="12" cy="12" rx="9" ry="7" />
+                  )}
+
+                  {kind === "triangle" && (
+                    <polygon points="12,3 22,21 2,21" />
+                  )}
+                </svg>
+
+                <span className="avatar-draw-badge" aria-hidden="true">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    focusable="false"
+                  >
+                    <path d="m16 3 5 5-12 12-6 1 1-6z" />
+                    <path d="m14 5 5 5" />
+                  </svg>
+                </span>
+              </button>
+            ))}
           </div>
 
           <div
             className="avatar-editing-canvas"
             style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}
             onPointerDown={(event) => {
-                const target = event.target;
-            
-                if (
-                  target instanceof Element &&
-                  !target.closest(".avatar-shape-target")
-                ) {
-                  setSelectedShapeIds([]);
-                }
-              }}
+              if (activeTool !== "select") return;
+              const target = event.target;
+
+              if (
+                target instanceof Element &&
+                !target.closest(".avatar-shape-target")
+              ) {
+                setSelectedShapeIds([]);
+                selectionAnchorRef.current = null;
+              }
+            }}
           >
             <AvatarPreview
-              document={document}
+              document={{
+                ...document,
+                shapes: drawingPreview
+                  ? [...document.shapes, drawingPreview]
+                  : document.shapes,
+              }}
               label="Preview of your custom avatar"
             />
+
+            {referenceImage && (
+              <img
+                className="avatar-reference-image"
+                src={referenceImage.dataUrl}
+                alt=""
+                draggable={false}
+                style={{
+                  left: referenceImage.x,
+                  top: referenceImage.y,
+                  width: referenceImage.width,
+                  height: referenceImage.height,
+                  opacity: referenceImage.opacity,
+                }}
+              />
+            )}
 
             <div className="avatar-interaction-layer">
               {document.shapes.map((shape, index) => (
@@ -410,19 +1344,19 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
                   style={{
                     ...getShapeStyle(shape),
                     backgroundColor: "transparent",
-                    outline: selectedShapeIds.includes(shape.id)
-                      ? "2px dashed #111827"
-                      : undefined,
-                    outlineOffset: "-2px",
+                    opacity: 1,
+                    outline: "none",
                   }}
                   onClick={(event) => {
                     // Keyboard-generated clicks don't run the pointer handler.
                     event.currentTarget
-                    .closest<HTMLElement>(".avatar-editor")
-                    ?.focus({ preventScroll: true });
-
+                      .closest<HTMLElement>(".avatar-editor")
+                      ?.focus({ preventScroll: true });
                     if (event.detail === 0) {
-                      selectShape(shape.id, event.ctrlKey || event.metaKey);
+                      selectShape(
+                        shape.id,
+                        event.ctrlKey || event.metaKey || event.shiftKey,
+                      );
                     }
                   }}
                   onPointerDown={(event) => startDrag(event, shape)}
@@ -433,7 +1367,68 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
                 />
               ))}
             </div>
+
+            {activeTool === "select" && selectionPath !== "" && (
+              <svg
+                className="avatar-selection-overlay"
+                viewBox={`0 0 ${AVATAR_SIZE} ${AVATAR_SIZE}`}
+                aria-hidden="true"
+                focusable="false"
+                style={{
+                  opacity: isSelectionOutlineHidden ? 0 : 0.5,
+                }}
+              >
+                <path
+                  d={selectionPath}
+                  className="avatar-selection-edge-background"
+                />
+
+                <path
+                  d={selectionPath}
+                  className="avatar-selection-edge"
+                />
+              </svg>
+            )}
+
+            {activeTool !== "select" && (
+              <div
+                className="avatar-drawing-surface"
+                onPointerDown={handleDrawingPointerDown}
+                onPointerMove={handleDrawingPointerMove}
+                onPointerUp={handleDrawingPointerUp}
+                onPointerCancel={() => {
+                  drawingGestureRef.current = null;
+                  setDrawingPreview(null);
+                }}
+                onLostPointerCapture={() => {
+                  drawingGestureRef.current = null;
+                  setDrawingPreview(null);
+                }}
+              >
+                {triangleClicks.map((point, index) => (
+                  <span
+                    key={index}
+                    className="avatar-triangle-point"
+                    style={{
+                      left: `${(point.x / AVATAR_SIZE) * 100}%`,
+                      top: `${(point.y / AVATAR_SIZE) * 100}%`,
+                    }}
+                    aria-hidden="true"
+                  >
+                    {index + 1}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
+          <p className="avatar-selection-help" role="status">
+            {drawingMessage ||
+              (activeTool === "triangle"
+                ? `Click triangle point ${triangleClicks.length + 1} of 3. Press Escape to cancel.`
+                : activeTool === "select"
+                  ? "Select a shape to move or edit it."
+                  : `Drag on the artboard to draw a ${activeTool}. Press Escape to cancel.`)}
+          </p>
 
           <label className="avatar-field">
             Background color
@@ -448,173 +1443,580 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
               }
             />
           </label>
+
+          <div className="avatar-toolbar">
+            <button
+              type="button"
+              onClick={() => setSaveMessage(onSave())}
+            >
+              Save and use avatar
+            </button>
+          </div>
+
+          <p role="status">{saveMessage}</p>
         </div>
 
-        <div className="avatar-controls">
-          <h3>Layers</h3>
-          <p>Later layers appear in front of earlier layers.</p>
+        <section
+          className="avatar-properties-panel"
+          aria-labelledby="avatar-properties-title"
+        >
+          <h3 id="avatar-properties-title">Properties</h3>
 
-          {document.shapes.length === 0 ? (
-            <p>No shapes yet. Add one to begin.</p>
+          {selectedShapes.length === 0 ? (
+            <p className="avatar-selection-help">
+              Select one or more shapes to edit their properties.
+            </p>
           ) : (
-            <ul className="avatar-layer-list">
-                {document.shapes.map((shape, index) => (
-                    <li
-                    key={shape.id}
-                    className={
-                        draggedLayerId && draggedLayerId !== shape.id
-                        ? "avatar-layer-drop-target"
-                        : undefined
+            <>
+              {selectedShapes.length > 1 && (
+                <p className="avatar-selection-help">
+                  {selectedShapes.length} shapes selected. Color changes
+                  apply to all selected shapes. Select one shape to edit
+                  its position, dimensions, and rotation.
+                </p>
+              )}
+
+              {selectedShape && (
+                <fieldset className="avatar-properties">
+                  <legend>
+                    {selectedShape.kind === "triangle"
+                      ? "Triangle points"
+                      : "Shape geometry"}
+                  </legend>
+
+                  {selectedShape.kind === "triangle" ? (
+                    <>
+                      <p className="avatar-selection-help">
+                        Coordinates are artboard pixels before rotation.
+                      </p>
+
+                      <div className="avatar-property-grid">
+                        {getTrianglePoints(selectedShape).map((point, index) => (
+                          <div className="avatar-triangle-point-fields" key={index}>
+                            <h4>Point {index + 1}</h4>
+
+                            <div className="avatar-property-grid">
+                              {(["x", "y"] as const).map((axis) => {
+                                const coordinate =
+                                  axis === "x"
+                                    ? selectedShape.x +
+                                      (point.x / 100) * selectedShape.width
+                                    : selectedShape.y +
+                                      (point.y / 100) * selectedShape.height;
+
+                                return (
+                                  <label className="avatar-field" key={axis}>
+                                    {axis.toUpperCase()}
+                                    <input
+                                      type="number"
+                                      step="1"
+                                      aria-label={`Point ${index + 1} ${axis.toUpperCase()}`}
+                                      value={Number(coordinate.toFixed(2))}
+                                      onChange={(event) =>
+                                        updateTrianglePoint(
+                                          index,
+                                          axis,
+                                          event.target.valueAsNumber,
+                                        )
+                                      }
+                                    />
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <label className="avatar-field">
+                        Rotation (degrees)
+                        <input
+                          type="number"
+                          step="1"
+                          value={selectedShape.rotation}
+                          onChange={(event) =>
+                            updateNumber("rotation", event.target.valueAsNumber)
+                          }
+                        />
+                      </label>
+
+                      <p className="avatar-property-error" role="alert">
+                        {propertyError}
+                      </p>
+                    </>
+                  ) : (
+                    <div className="avatar-property-grid">
+                      {(
+                        [
+                          ["x", "Horizontal position"],
+                          ["y", "Vertical position"],
+                          ["width", "Width"],
+                          ["height", "Height"],
+                          ["rotation", "Rotation (degrees)"],
+                        ] as const
+                      ).map(([field, label]) => (
+                        <label className="avatar-field" key={field}>
+                          {label}
+                          <input
+                            type="number"
+                            step="1"
+                            min={
+                              field === "width" || field === "height"
+                                ? 1
+                                : undefined
+                            }
+                            value={selectedShape[field]}
+                            onChange={(event) =>
+                              updateNumber(field, event.target.valueAsNumber)
+                            }
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </fieldset>
+              )}
+
+              <div className="avatar-appearance-fields">
+                <label className="avatar-field avatar-color-field">
+                  Shape color
+                  <input
+                    type="color"
+                    value={selectedShapes[0].fill}
+                    onChange={(event) =>
+                      updateSelectedColor(event.target.value)
                     }
-                    onDragOver={(event) => {
-                        if (!draggedLayerId) return;
+                  />
+                </label>
 
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = "move";
-                    }}
-                    onDrop={(event) => {
-                        event.preventDefault();
+                <label className="avatar-field">
+                  Opacity (%)
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={Math.round((selectedShapes[0].opacity ?? 1) * 100)}
+                    onChange={(event) =>
+                      updateSelectedOpacity(event.target.valueAsNumber)
+                    }
+                  />
+                </label>
+              </div>
 
-                        if (draggedLayerId) {
-                        reorderLayers(draggedLayerId, shape.id);
-                        }
+              {selectedShapes.some(
+                (shape) =>
+                  (shape.opacity ?? 1) !== (selectedShapes[0].opacity ?? 1),
+              ) && (
+                <p className="avatar-selection-help">
+                  Selected shapes have different opacities. The field shows the
+                  first selected shape’s opacity; changing it applies the value
+                  to all selected shapes.
+                </p>
+              )}
 
-                        setDraggedLayerId(null);
-                    }}
-                    >
-                    <button
-                        type="button"
-                        className="avatar-layer-select"
-                        draggable
-                        aria-pressed={selectedShapeIds.includes(shape.id)}
-                        onClick={(event) =>
-                        selectShape(shape.id, event.ctrlKey || event.metaKey)
-                        }
-                        onDragStart={(event) => {
-                        setDraggedLayerId(shape.id);
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", shape.id);
-                        }}
-                        onDragEnd={() => setDraggedLayerId(null)}
-                    >
-                        Layer {index + 1}: {shape.kind}
-                    </button>
-                    </li>
-                ))}
-            </ul>
+              {selectedShapes.some(
+                (shape) => shape.fill !== selectedShapes[0].fill,
+              ) && (
+                  <p className="avatar-selection-help">
+                    Selected shapes have different colors. Choosing a color
+                    applies it to all selected shapes.
+                  </p>
+                )}
+
+              <div className="avatar-toolbar">
+                <button
+                  type="button"
+                  onClick={deleteSelectedShape}
+                >
+                  Delete selected
+                </button>
+              </div>
+            </>
           )}
+        </section>
+
+        <div className="avatar-controls">
+          <div className="avatar-layers-heading">
+            <h3>Layers</h3>
+
+            <button type="button" onClick={addLayer}>
+              Add layer
+            </button>
+          </div>
+
+          <p>
+            New shapes are added to the active layer. Later layers appear
+            in front of earlier layers.
+          </p>
+
+          <div className="avatar-reference-controls">
+            <label className="avatar-field">
+              {referenceImage ? "Replace reference image" : "Upload reference image"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={isLoadingReference}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+
+                  if (file) {
+                    void uploadReference(file);
+                  }
+                }}
+              />
+            </label>
+
+            <p className="avatar-selection-help">
+              Maximum 100 KiB. References are editor-only and are not included
+              in your saved avatar.
+            </p>
+
+            <p role="status">
+              {isLoadingReference ? "Loading reference image…" : ""}
+            </p>
+
+            <p className="avatar-reference-error" role="alert">
+              {referenceError}
+            </p>
+
+            {referenceImage && (
+              <section
+                className="avatar-layer-group avatar-reference-layer"
+                aria-labelledby="reference-layer-title"
+              >
+                <div className="avatar-layer-header">
+                  <h4 id="reference-layer-title">Reference image</h4>
+
+                  <button
+                    type="button"
+                    onClick={() => setReferenceImage(null)}
+                  >
+                    Delete reference
+                  </button>
+                </div>
+
+                <label className="avatar-field">
+                  Opacity: {Math.round(referenceImage.opacity * 100)}%
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={Math.round(referenceImage.opacity * 100)}
+                    onChange={(event) =>
+                      updateReference({
+                        opacity: Number(event.target.value) / 100,
+                      })
+                    }
+                  />
+                </label>
+
+                <div className="avatar-property-grid">
+                  {(
+                    [
+                      ["x", "Horizontal position"],
+                      ["y", "Vertical position"],
+                      ["width", "Width"],
+                      ["height", "Height"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <label className="avatar-field" key={field}>
+                      {label}
+                      <input
+                        type="number"
+                        step="1"
+                        min={
+                          field === "width" || field === "height"
+                            ? 1
+                            : undefined
+                        }
+                        value={Math.round(referenceImage[field])}
+                        onChange={(event) => {
+                          const value = event.target.valueAsNumber;
+
+                          if (!Number.isFinite(value)) return;
+
+                          updateReference({
+                            [field]:
+                              field === "width" || field === "height"
+                                ? Math.max(1, value)
+                                : value,
+                          });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+
+          <div className="avatar-layer-groups">
+            {layers.map((layer) => {
+              const layerShapes = document.shapes.filter(
+                (shape) => shape.layerId === layer.id,
+              );
+
+              return (
+                <section
+                  key={layer.id}
+                  className={`avatar-layer-group ${layer.id === resolvedActiveLayerId ? "is-active" : ""
+                    } ${draggedGroupId && draggedGroupId !== layer.id
+                      ? "is-layer-drop-target"
+                      : ""
+                    }`}
+                  aria-label={layer.name}
+                  onDragOver={(event) => {
+                    if (!draggedGroupId) return;
+
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                  }}
+                  onDrop={(event) => {
+                    if (!draggedGroupId) return;
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    reorderLayerGroups(draggedGroupId, layer.id);
+                    setDraggedGroupId(null);
+                  }}
+                >
+                  <div className="avatar-layer-header">
+                    {renamingLayerId === layer.id ? (
+                      <input
+                        className="avatar-layer-name-input"
+                        type="text"
+                        aria-label="Layer name"
+                        value={layerNameDraft}
+                        maxLength={40}
+                        autoFocus
+                        onFocus={(event) => event.currentTarget.select()}
+                        onChange={(event) =>
+                          setLayerNameDraft(event.target.value)
+                        }
+                        onBlur={finishRenamingLayer}
+                        onKeyDown={(event) => {
+                          // Don't trigger editor shortcuts while renaming.
+                          event.stopPropagation();
+
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            finishRenamingLayer();
+                          }
+
+                          if (event.key === "Escape") {
+                            event.preventDefault();
+                            setRenamingLayerId(null);
+                          }
+                        }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="avatar-layer-name"
+                        draggable
+                        aria-pressed={layer.id === resolvedActiveLayerId}
+                        onClick={() => setActiveLayerId(layer.id)}
+                        onDoubleClick={() => startRenamingLayer(layer.id)}
+                        onDragStart={(event) => {
+                          setDraggedGroupId(layer.id);
+                          setDraggedLayerId(null);
+
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", layer.id);
+                        }}
+                        onDragEnd={() => setDraggedGroupId(null)}
+                        onKeyDown={(event) => {
+                          if (event.key === "F2") {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            startRenamingLayer(layer.id);
+                          }
+                        }}
+                      >
+                        {layer.name}
+                      </button>
+                    )}
+
+                    {layers.length > 1 && (
+                      <button
+                        type="button"
+                        className="avatar-layer-delete-button"
+                        aria-label={`Delete ${layer.name}`}
+                        title={`Delete ${layer.name}`}
+                        onClick={() => deleteLayerGroup(layer.id)}
+                      >
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                          focusable="false"
+                        >
+                          <path d="M3 6h18" />
+                          <path d="M9 6V4h6v2" />
+                          <path d="M5 6l1 14h12l1-14" />
+                          <path d="M10 10v6M14 10v6" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+
+                  {layerShapes.length === 0 ? (
+                    <p className="avatar-empty-layer">No shapes in this layer.</p>
+                  ) : (
+                    <ul className="avatar-layer-list">
+                      {layerShapes.map((shape, index) => (
+                        <li
+                          key={shape.id}
+                          className={
+                            draggedLayerId && draggedLayerId !== shape.id
+                              ? "avatar-layer-drop-target"
+                              : undefined
+                          }
+                          onDragOver={(event) => {
+                            if (!draggedLayerId) return;
+
+                            event.preventDefault();
+                            event.dataTransfer.dropEffect = "move";
+                          }}
+                          onDrop={(event) => {
+                            // Let whole-layer drops bubble up to the layer section.
+                            if (!draggedLayerId) return;
+
+                            event.preventDefault();
+                            event.stopPropagation();
+
+                            reorderLayers(draggedLayerId, shape.id);
+                            setDraggedLayerId(null);
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="avatar-layer-select"
+                            draggable
+                            aria-pressed={selectedShapeIds.includes(shape.id)}
+                            onClick={(event) => {
+                              setActiveLayerId(layer.id);
+                            
+                              selectShape(
+                                shape.id,
+                                event.ctrlKey || event.metaKey || event.shiftKey,
+                                event.shiftKey,
+                              );
+                            }}
+                            onDragStart={(event) => {
+                              setDraggedGroupId(null);
+                              setDraggedLayerId(shape.id);
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("text/plain", shape.id);
+                            }}
+                            onDragEnd={() => setDraggedLayerId(null)}
+                          >
+                            {shape.kind.charAt(0).toUpperCase() +
+                              shape.kind.slice(1)}{" "}
+                            {shape.labelNumber ?? index + 1}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </div>
 
           <p className="avatar-selection-help">
-            Ctrl-click or Command-click to toggle layers. Drag a layer onto
-            another to reorder it.
+            Ctrl-click, Command-click, or Shift-click to toggle shape
+            selection. Drag shapes within a layer to reorder them.
+            Drag layer headers to reorder whole layers. Double-click a
+            layer name, or focus it and press F2, to rename it.
           </p>
 
           <div className="avatar-toolbar">
             <button
-                type="button"
-                disabled={document.shapes.length === 0}
-                onClick={() =>
+              type="button"
+              disabled={document.shapes.length === 0}
+              onClick={() =>
                 setSelectedShapeIds(document.shapes.map((shape) => shape.id))
-                }
+              }
             >
-                Select all
+              Select all
             </button>
 
             <button
-                type="button"
-                disabled={selectedShapeIds.length === 0}
-                onClick={() => setSelectedShapeIds([])}
+              type="button"
+              disabled={selectedShapeIds.length === 0}
+              onClick={() => setSelectedShapeIds([])}
             >
-                Deselect all
-            </button>
-            <button
-                type="button"
-                disabled={selectedShapes.length === 0}
-                onClick={deleteSelectedShape}
-                >
-                Delete selected
+              Deselect all
             </button>
           </div>
 
-          {selectedShape ? (
-            <fieldset className="avatar-properties">
-            <legend>Selected shape</legend>
-          
-            <div className="avatar-property-grid">
-              {(
-                [
-                  ["x", "Horizontal position"],
-                  ["y", "Vertical position"],
-                  ["width", "Width"],
-                  ["height", "Height"],
-                  ["rotation", "Rotation (degrees)"],
-                ] as const
-              ).map(([field, label]) => (
-                <label className="avatar-field" key={field}>
-                  {label}
-                  <input
-                    type="number"
-                    step="1"
-                    min={
-                      field === "width" || field === "height"
-                        ? 1
-                        : undefined
-                    }
-                    value={selectedShape[field]}
-                    onChange={(event) =>
-                      updateNumber(field, event.target.valueAsNumber)
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-            <label className="avatar-field avatar-color-field">
-                Selected color
-                <input
-                    type="color"
-                    value={selectedShapes[0].fill}
-                    onChange={(event) =>
-                    updateSelectedColor(event.target.value)
-                    }
-                />
-            </label>
-          </fieldset>
-          ) : (
-            <p>
-              {selectedShapes.length > 1
-                ? `${selectedShapes.length} shapes selected. Drag a selected shape to move the group. Select one shape to edit its properties.`
-                : "No shapes selected. Select a shape to edit its properties."}
-              <div className="avatar-property-actions avatar-selection-actions">
-                {selectedShapes.length > 0 && (
-                    <label className="avatar-field avatar-color-field">
-                    Selected color
-                    <input
-                        type="color"
-                        value={selectedShapes[0].fill}
-                        onChange={(event) =>
-                        updateSelectedColor(event.target.value)
-                        }
-                    />
-                    </label>
-                )}
-
-                
-              </div>
-
-                {selectedShapes.length > 1 &&
-                selectedShapes.some(
-                    (shape) => shape.fill !== selectedShapes[0].fill,
-                ) && (
-                    <p className="avatar-selection-help">
-                    Selected shapes have different colors. The picker shows the
-                    first selected layer’s color; choosing a color applies it to
-                    all selected shapes.
-                    </p>
-                )}
-            </p>
-          )}
         </div>
       </div>
+      {import.meta.env.DEV && (
+        <details className="avatar-file-panel">
+          <summary>Import and export editable artwork</summary>
+
+          <div className="avatar-file-controls">
+            <label className="avatar-field">
+              Export filename
+              <input
+                type="text"
+                value={exportName}
+                maxLength={80}
+                onChange={(event) => setExportName(event.target.value)}
+                placeholder="mara-default"
+              />
+            </label>
+
+            <div className="avatar-toolbar">
+              <button
+                type="button"
+                onClick={exportAvatar}
+                disabled={isImportingAvatar}
+              >
+                Export avatar JSON
+              </button>
+            </div>
+
+            <label className="avatar-field">
+              Import avatar JSON
+              <input
+                type="file"
+                accept=".json,application/json"
+                disabled={isImportingAvatar}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+
+                  if (file) {
+                    void importAvatar(file);
+                  }
+                }}
+              />
+            </label>
+
+            <p className="avatar-selection-help">
+              JSON preserves editable shapes and layers. Reference images
+              are excluded. Importing replaces the draft, not your saved profile.
+            </p>
+
+            <p role="status">
+              {isImportingAvatar ? "Reading avatar file…" : avatarFileMessage}
+            </p>
+          </div>
+        </details>
+      )}
 
       <details className="avatar-css-panel">
         <summary>Generated CSS — read-only</summary>
@@ -623,7 +2025,20 @@ function AvatarEditor({ document, onChange }: AvatarEditorProps) {
           <textarea
             readOnly
             spellCheck={false}
-            value={generateAvatarCss(document)}
+            value={generateAvatarCSS(document)}
+          />
+        </label>
+      </details>
+      <details className="avatar-css-panel">
+        <summary>Compact CSS — read-only</summary>
+
+        <label className="avatar-field">
+          Compact stylesheet
+          <textarea
+            className="avatar-compact-css"
+            readOnly
+            spellCheck={false}
+            value={generateCompactAvatarCSS(document)}
           />
         </label>
       </details>

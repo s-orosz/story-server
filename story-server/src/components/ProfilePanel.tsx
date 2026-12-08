@@ -1,4 +1,6 @@
+import AvatarPreview from "../avatar/AvatarPreview";
 import type { Character } from "../story/types";
+import { getCharacterAvatar } from "../story/storyEngine";
 
 type ProfilePanelProps = {
   characters: Character[];
@@ -15,21 +17,35 @@ function ProfilePanel({ characters }: ProfilePanelProps) {
       </h2>
 
       <ul className="member-list">
-        {characters.map((character) => (
-          <li className="member" key={character.id}>
-            <div
-              className={`avatar avatar-${character.id}`}
-              aria-hidden="true"
-            >
-              {character.initials}
-            </div>
+        {characters.map((character) => {
+          const avatar = getCharacterAvatar(character);
 
-            <div>
-              <p className="member-name">{character.name}</p>
-              <p className="member-role">{character.role}</p>
-            </div>
-          </li>
-        ))}
+          return (
+            <li className="member" key={character.id}>
+              {avatar ? (
+                <div className="story-avatar-picture">
+                  <AvatarPreview
+                    document={avatar}
+                    size={40}
+                    label={`${character.name}'s profile picture`}
+                  />
+                </div>
+              ) : (
+                <div
+                  className={`avatar avatar-${character.id}`}
+                  aria-hidden="true"
+                >
+                  {character.initials}
+                </div>
+              )}
+
+              <div>
+                <p className="member-name">{character.name}</p>
+                <p className="member-role">{character.role}</p>
+              </div>
+            </li>
+          );
+        })}
       </ul>
 
       <p className="fiction-note">

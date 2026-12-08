@@ -1,3 +1,8 @@
+import maraJson from "../avatar/avatars/mara.json";
+import { parseAvatarDocument } from "../avatar/avatarFiles";
+
+const maraDefault = parseAvatarDocument(maraJson);
+
 import type {
     Channel,
     Character,
@@ -28,6 +33,11 @@ import type {
       name: "Mara",
       initials: "MA",
       role: "Server owner",
+      defaultAvatarId: "default",
+      avatars: {
+        default: maraDefault,
+      },
+
     },
     {
       id: "eli",

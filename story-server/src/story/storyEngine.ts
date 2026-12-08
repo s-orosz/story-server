@@ -1,4 +1,9 @@
-import type { Channel, StoryMessage } from "./types";
+import type {
+  Channel,
+  Character,
+  StoryMessage,
+} from "./types";
+import type { AvatarDocument } from "../avatar/types";
 
 export function getActiveChannel(
   channels: Channel[],
@@ -28,4 +33,23 @@ export function getChannelMessages(
   return messages.filter(
     (message) => message.channelId === channelId,
   );
+}
+
+export function getCharacterAvatar(
+  character: Character,
+  requestedAvatarId?: string,
+): AvatarDocument | null {
+  if (!character.avatars) return null;
+
+  if (requestedAvatarId) {
+    const requestedAvatar = character.avatars[requestedAvatarId];
+
+    if (requestedAvatar) return requestedAvatar;
+  }
+
+  if (character.defaultAvatarId) {
+    return character.avatars[character.defaultAvatarId] ?? null;
+  }
+
+  return null;
 }

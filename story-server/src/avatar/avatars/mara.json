@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "backgroundColor": "#a9c6af",
+  "shapes": [
+    {
+      "id": "41d18dd9-fadf-4a57-a32d-669c541b1896",
+      "kind": "rectangle",
+      "x": 119,
+      "y": 50,
+      "width": 9,
+      "height": 30,
+      "rotation": 0,
+      "fill": "#473a33",
+      "layerId": "1",
+      "labelNumber": 1
+    },
+    {
+      "id": "1f4a9056-9d47-4d22-8940-b96cb1f71c5f",
+      "kind": "ellipse",
+      "x": 55,
+      "y": 69,
+      "width": 139,
+      "height": 133,
+      "rotation": 0,
+      "fill": "#ff2424",
+      "layerId": "1",
+      "labelNumber": 1
+    },
+    {
+      "id": "dd0394a7-6de6-419c-82d3-31ed2326f8bf",
+      "kind": "ellipse",
+      "x": 53,
+      "y": 61,
+      "width": 93,
+      "height": 108,
+      "rotation": 0,
+      "fill": "#ff2424",
+      "layerId": "1",
+      "labelNumber": 2
+    },
+    {
+      "id": "6efc0872-24fd-46b4-9b55-840a9eae9923",
+      "kind": "ellipse",
+      "x": 97,
+      "y": 62,
+      "width": 100,
+      "height": 105,
+      "rotation": 0,
+      "fill": "#ff2424",
+      "layerId": "1",
+      "labelNumber": 3
+    },
+    {
+      "id": "205fae1b-fdc4-40d1-8083-cd540a79db75",
+      "kind": "ellipse",
+      "x": 52,
+      "y": 70,
+      "width": 74,
+      "height": 107,
+      "rotation": 0,
+      "fill": "#ff2424",
+      "layerId": "1",
+      "labelNumber": 4
+    },
+    {
+      "id": "fbdad8cd-5386-4999-b374-255264170355",
+      "kind": "ellipse",
+      "x": 143,
+      "y": 74,
+      "width": 54,
+      "height": 99,
+      "rotation": 0,
+      "fill": "#ff2424",
+      "layerId": "1",
+      "labelNumber": 5
+    },
+    {
+      "id": "e39c9359-27f6-400d-8244-b321792344b3",
+      "kind": "triangle",
+      "x": 119,
+      "y": 34,
+      "width": 15,
+      "height": 18,
+      "rotation": 0,
+      "fill": "#473a33",
+      "points": [
+        {
+          "x": 100,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 88.88888888888889
+        },
+        {
+          "x": 61.53846153846154,
+          "y": 100
+        }
+      ],
+      "layerId": "1",
+      "labelNumber": 1
+    }
+  ],
+  "layers": [
+    {
+      "id": "1",
+      "name": "Layer 1"
+    }
+  ]
+}
