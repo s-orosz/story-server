@@ -67,6 +67,13 @@ export function parseAvatarDocument(
       return false;
     }
 
+    if (
+      shape.blur !== undefined &&
+      typeof shape.blur !== "number"
+    ) {
+      return false;
+    }
+
     if (shape.points !== undefined) {
       if (
         shape.kind !== "triangle" ||

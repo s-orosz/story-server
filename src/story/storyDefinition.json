@@ -1,0 +1,570 @@
+{
+  "schemaVersion": 1,
+  "id": "quiet-room",
+  "revision": 1,
+  "title": "The Quiet Room",
+  "description": "A place for unfinished conversations.",
+  "timingMode": "activeSession",
+  "channels": [
+    {
+      "id": "welcome",
+      "name": "welcome",
+      "description": "Every story starts somewhere.",
+      "initiallyUnlocked": true
+    },
+    {
+      "id": "general",
+      "name": "general",
+      "description": "The conversation never quite ends.",
+      "initiallyUnlocked": true
+    },
+    {
+      "id": "archive",
+      "name": "archive",
+      "description": "Things someone thought were worth keeping.",
+      "initiallyUnlocked": true
+    }
+  ],
+  "characters": [
+    {
+      "id": "mara",
+      "name": "Mara",
+      "initials": "MA",
+      "role": "Server owner",
+      "initiallyVisible": true,
+      "defaultAvatarId": "default",
+      "avatars": {
+        "default": {
+          "version": 1,
+          "backgroundColor": "#a9c6af",
+          "shapes": [
+            {
+              "id": "41d18dd9-fadf-4a57-a32d-669c541b1896",
+              "kind": "rectangle",
+              "x": 119,
+              "y": 50,
+              "width": 9,
+              "height": 30,
+              "rotation": 0,
+              "fill": "#473a33",
+              "layerId": "1",
+              "labelNumber": 1
+            },
+            {
+              "id": "1f4a9056-9d47-4d22-8940-b96cb1f71c5f",
+              "kind": "ellipse",
+              "x": 55,
+              "y": 69,
+              "width": 139,
+              "height": 133,
+              "rotation": 0,
+              "fill": "#ff2424",
+              "layerId": "1",
+              "labelNumber": 1
+            },
+            {
+              "id": "dd0394a7-6de6-419c-82d3-31ed2326f8bf",
+              "kind": "ellipse",
+              "x": 53,
+              "y": 61,
+              "width": 93,
+              "height": 108,
+              "rotation": 0,
+              "fill": "#ff2424",
+              "layerId": "1",
+              "labelNumber": 2
+            },
+            {
+              "id": "6efc0872-24fd-46b4-9b55-840a9eae9923",
+              "kind": "ellipse",
+              "x": 97,
+              "y": 62,
+              "width": 100,
+              "height": 105,
+              "rotation": 0,
+              "fill": "#ff2424",
+              "layerId": "1",
+              "labelNumber": 3
+            },
+            {
+              "id": "205fae1b-fdc4-40d1-8083-cd540a79db75",
+              "kind": "ellipse",
+              "x": 52,
+              "y": 70,
+              "width": 74,
+              "height": 107,
+              "rotation": 0,
+              "fill": "#ff2424",
+              "layerId": "1",
+              "labelNumber": 4
+            },
+            {
+              "id": "fbdad8cd-5386-4999-b374-255264170355",
+              "kind": "ellipse",
+              "x": 143,
+              "y": 74,
+              "width": 54,
+              "height": 99,
+              "rotation": 0,
+              "fill": "#ff2424",
+              "layerId": "1",
+              "labelNumber": 5
+            },
+            {
+              "id": "e39c9359-27f6-400d-8244-b321792344b3",
+              "kind": "triangle",
+              "x": 119,
+              "y": 34,
+              "width": 15,
+              "height": 18,
+              "rotation": 0,
+              "fill": "#473a33",
+              "points": [
+                {
+                  "x": 100,
+                  "y": 0
+                },
+                {
+                  "x": 0,
+                  "y": 88.88888888888889
+                },
+                {
+                  "x": 61.53846153846154,
+                  "y": 100
+                }
+              ],
+              "layerId": "1",
+              "labelNumber": 1
+            }
+          ],
+          "layers": [
+            {
+              "id": "1",
+              "name": "Layer 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "eli",
+      "name": "Eli",
+      "initials": "E",
+      "role": "Member",
+      "initiallyVisible": true,
+      "defaultAvatarId": "default",
+      "avatars": {
+        "default": {
+          "version": 1,
+          "backgroundColor": "#c3eae2",
+          "shapes": [
+            {
+              "id": "06303497-5bde-43d0-a7ec-897971294301",
+              "kind": "ellipse",
+              "x": 35,
+              "y": 114,
+              "width": 157,
+              "height": 96,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 1,
+              "layerId": "1"
+            },
+            {
+              "id": "04b95f8c-6855-45fb-a808-512480fe6042",
+              "kind": "ellipse",
+              "x": 11,
+              "y": 164,
+              "width": 116,
+              "height": 54,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 2,
+              "layerId": "1"
+            },
+            {
+              "id": "b80c2727-1d9d-4773-b0f3-e8c218c5767d",
+              "kind": "ellipse",
+              "x": 135,
+              "y": 142,
+              "width": 83,
+              "height": 68,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 3,
+              "layerId": "1"
+            },
+            {
+              "id": "368eb3d2-8bc0-4cef-b35c-13a94f882d2a",
+              "kind": "ellipse",
+              "x": 185,
+              "y": 102,
+              "width": 52,
+              "height": 31,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 4,
+              "layerId": "1"
+            },
+            {
+              "id": "5c89b46b-a2de-4077-b8ce-cacfc8a9451b",
+              "kind": "ellipse",
+              "x": 26,
+              "y": 127,
+              "width": 67,
+              "height": 59,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 5,
+              "layerId": "1"
+            },
+            {
+              "id": "eaa2ab28-9f21-474d-86ee-fa9f37f325a8",
+              "kind": "ellipse",
+              "x": 26,
+              "y": 99,
+              "width": 108,
+              "height": 67,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 6,
+              "layerId": "1"
+            },
+            {
+              "id": "749a77c9-dc41-490e-8176-3b6f955e66cf",
+              "kind": "ellipse",
+              "x": 145,
+              "y": 29,
+              "width": 85,
+              "height": 45,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 7,
+              "layerId": "1"
+            },
+            {
+              "id": "e11171b8-6933-4d55-9d61-e3b834aca579",
+              "kind": "ellipse",
+              "x": 126,
+              "y": 45,
+              "width": 59,
+              "height": 28,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 8,
+              "layerId": "1"
+            },
+            {
+              "id": "3e9b6389-b014-40d2-a27f-fddfba928377",
+              "kind": "ellipse",
+              "x": 209,
+              "y": 29,
+              "width": 36,
+              "height": 23,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 9,
+              "layerId": "1"
+            },
+            {
+              "id": "643705a2-fe48-4ab2-90dc-4f57a5eda7aa",
+              "kind": "ellipse",
+              "x": 187,
+              "y": 24,
+              "width": 44,
+              "height": 30,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 10,
+              "layerId": "1"
+            },
+            {
+              "id": "235e2e86-cee0-4b5e-a0e7-4ff0dab221d0",
+              "kind": "ellipse",
+              "x": 140,
+              "y": 33,
+              "width": 23,
+              "height": 25,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 11,
+              "layerId": "1"
+            },
+            {
+              "id": "3c9134d2-5e36-4d93-9ba2-d44fbcd2f0de",
+              "kind": "ellipse",
+              "x": 10,
+              "y": 127,
+              "width": 56,
+              "height": 64,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 12,
+              "layerId": "1"
+            },
+            {
+              "id": "0945e44a-ca5c-4191-94f9-e9e6dec95562",
+              "kind": "ellipse",
+              "x": 179,
+              "y": 116,
+              "width": 29,
+              "height": 15,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 13,
+              "layerId": "1"
+            },
+            {
+              "id": "ec438f59-9cef-4c7b-adf9-e252d3b98e8a",
+              "kind": "ellipse",
+              "x": 219,
+              "y": 105,
+              "width": 31,
+              "height": 19,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 14,
+              "layerId": "1"
+            },
+            {
+              "id": "20b8aeb0-fc98-4c97-87f3-e562816fb346",
+              "kind": "ellipse",
+              "x": 214,
+              "y": 97,
+              "width": 24,
+              "height": 21,
+              "rotation": 0,
+              "fill": "#e3f1f5",
+              "labelNumber": 15,
+              "layerId": "1"
+            }
+          ],
+          "layers": [
+            {
+              "id": "1",
+              "name": "Layer 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "jun",
+      "name": "June",
+      "initials": "J",
+      "role": "Archivist",
+      "initiallyVisible": true,
+      "avatars": {}
+    }
+  ],
+  "events": [
+    {
+      "id": "story-start",
+      "name": "Initial conversations",
+      "trigger": {
+        "type": "storyStarted"
+      },
+      "actions": [
+        {
+          "id": "send-welcome-1",
+          "offsetMs": 3500,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "welcome",
+            "characterId": "mara",
+            "text": "I'm glad you found the server!"
+          }
+        },
+        {
+          "id": "send-welcome-2",
+          "offsetMs": 6500,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "welcome",
+            "characterId": "mara",
+            "text": "Take a look around. There isn't much here yet."
+          }
+        },
+        {
+          "id": "send-general-1",
+          "offsetMs": 0,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "general",
+            "characterId": "eli",
+            "text": "Did anyone else hear the recording?"
+          }
+        },
+        {
+          "id": "send-general-2",
+          "offsetMs": 0,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "general",
+            "characterId": "mara",
+            "text": "Which recording?"
+          }
+        },
+        {
+          "id": "send-general-3",
+          "offsetMs": 0,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "general",
+            "characterId": "eli",
+            "text": "The one that wasn't there yesterday."
+          }
+        },
+        {
+          "id": "2032b16e-ce03-4a8a-ae9e-fdaec5cf016d",
+          "offsetMs": 6500,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "general",
+            "characterId": "jun",
+            "text": "What are you talking about? I can't find a recording..."
+          }
+        }
+      ]
+    },
+    {
+      "id": "first-general-visit",
+      "name": "first-general-visit",
+      "trigger": {
+        "type": "channelOpened",
+        "channelId": "general"
+      },
+      "actions": [
+        {
+          "id": "16c83c64-8c2b-4b8b-a579-90b484b071b8",
+          "offsetMs": 9700,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "general",
+            "characterId": "jun",
+            "text": "New message"
+          }
+        }
+      ]
+    },
+    {
+      "id": "first-avatar",
+      "name": "first-avatar-1",
+      "trigger": {
+        "type": "firstReaderAvatar"
+      },
+      "actions": [
+        {
+          "id": "6d2f7252-7aa0-4704-8aec-e3e6743a5b5e",
+          "offsetMs": 8800,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "welcome",
+            "characterId": "mara",
+            "text": "Also nice avatar, I like it :)"
+          }
+        }
+      ],
+      "firstAvatarConditions": {
+        "minShapes": 5,
+        "maxShapes": 10,
+        "usesDefaultShapeColor": false
+      },
+      "branchGroup": "mara-first-avatar-reaction-1"
+    },
+    {
+      "id": "first-avatar-0",
+      "name": "first-avatar-0",
+      "trigger": {
+        "type": "firstReaderAvatar"
+      },
+      "actions": [
+        {
+          "id": "9078e1c6-73eb-4024-8996-7eb5195512ef",
+          "offsetMs": 9300,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "welcome",
+            "characterId": "eli",
+            "text": "Your avatar is kinda boring, you should make a better one tbh"
+          }
+        }
+      ],
+      "firstAvatarConditions": {
+        "maxShapes": 4
+      },
+      "branchGroup": "eli-first-avatar-reaction-0"
+    },
+    {
+      "id": "first-avatar-0-1",
+      "name": "first-avatar-0-1",
+      "trigger": {
+        "type": "firstReaderAvatar"
+      },
+      "actions": [
+        {
+          "id": "c1c12359-d46f-44dc-9b15-e39f104d3717",
+          "offsetMs": 10800,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "welcome",
+            "characterId": "eli",
+            "text": "You didn't even change the default colors :/"
+          }
+        }
+      ],
+      "firstAvatarConditions": {
+        "usesDefaultShapeColor": true,
+        "usesDefaultBackgroundColor": true,
+        "minShapes": 1,
+        "maxShapes": 4
+      }
+    },
+    {
+      "id": "first-avatar-0-2",
+      "name": "first-avatar-0-2",
+      "trigger": {
+        "type": "firstReaderAvatar"
+      },
+      "actions": [
+        {
+          "id": "522e9c76-6119-45d1-b5d1-2a4451ab9c72",
+          "offsetMs": 13300,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "welcome",
+            "characterId": "eli",
+            "text": "Like it ain't got no shapes :("
+          }
+        }
+      ],
+      "firstAvatarConditions": {
+        "maxShapes": 0
+      }
+    },
+    {
+      "id": "first-avatar-2",
+      "name": "first-avatar-2",
+      "trigger": {
+        "type": "firstReaderAvatar"
+      },
+      "actions": [
+        {
+          "id": "8d37a14b-a384-467c-8f95-e3e56c58a318",
+          "offsetMs": 10200,
+          "action": {
+            "type": "sendMessage",
+            "channelId": "welcome",
+            "characterId": "mara",
+            "text": "Nice avatar! I can tell you put some thought into it"
+          }
+        }
+      ],
+      "firstAvatarConditions": {
+        "minShapes": 10,
+        "usesDefaultShapeColor": false,
+        "minColors": 2
+      }
+    }
+  ]
+}

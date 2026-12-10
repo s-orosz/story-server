@@ -31,6 +31,7 @@ export type AvatarShape = {
   rotation: number;
   fill: string;
   opacity?: number;
+  blur?: number;
 
   // Triangle vertices expressed as percentages of its bounding box.
   // Other shape types do not use this property.

@@ -3,24 +3,16 @@ import ServerSidebar from "./components/ServerSidebar";
 import ChannelList from "./components/ChannelList";
 import MessageFeed from "./components/MessageFeed";
 import ProfilePanel from "./components/ProfilePanel";
-import {
-  channels,
-  characters,
-  messages,
-} from "./story/storyData";
+import { storyData } from "./story/storyData";
+import { useStoryRuntime } from "./story/useStoryRuntime";
+import type { StoryMessage } from "./story/types";
 import {
   getActiveChannel,
-  getChannelMessages,
 } from "./story/storyEngine";
 import AvatarEditor from "./avatar/AvatarEditor";
 import { createEmptyAvatar } from "./avatar/types";
 import type { AvatarDocument } from "./avatar/types";
 import { generateAvatarCSS } from "./avatar/generateCSS";
-import {
-  loadProgress,
-  saveProgress,
-} from "./persistence/saveProgress";
-import type { ReaderMessage, StoryProgress } from "./story/types";
 import ProfileSetup from "./profile/ProfileSetup";
 import type {
   ReaderProfile,
@@ -31,6 +23,7 @@ import {
   saveProfile,
 } from "./persistence/saveProfile";
 import type { SaveProfileResult } from "./persistence/saveProfile";
+import StoryAuthoringPanel from "./authoring/StoryAuthoringPanel";
 import "./App.css";
 
 const AVATAR_STORAGE_KEY = "story-server:avatar:v1";
@@ -99,42 +92,11 @@ function loadSavedAvatar(): AvatarDocument | null {
 }
 
 function App() {
-  const [progress, setProgress] = useState<StoryProgress>(loadProgress);
   const [messageDraft, setMessageDraft] = useState("");
-  const [progressSaveError, setProgressSaveError] = useState("");
-
-  const activeChannel = getActiveChannel(
-    channels,
-    progress.activeChannelId,
-  );
-  
-  const scriptedMessages = getChannelMessages(
-    messages,
-    activeChannel.id,
-  );
-  
-  const readerMessages = progress.readerMessages.filter(
-    (message) => message.channelId === activeChannel.id,
-  );
-  
-  const visibleMessages = [
-    ...scriptedMessages,
-    ...readerMessages,
-  ];
 
   const [profile, setProfile] =
   useState<ReaderProfile | null>(loadProfile);
   
-  const displayCharacters = [
-    ...characters,
-    {
-      id: "you",
-      name: profile?.displayName ?? "You",
-      initials: "Y",
-      role: "Reader",
-    },
-  ];
-
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
   const [isAvatarEditorOpen, setIsAvatarEditorOpen] = useState(false);
 
@@ -165,64 +127,129 @@ function App() {
         : createEmptyAvatar(),
     );
 
+  const [isStoryAuthoringOpen, setIsStoryAuthoringOpen] =
+    useState(false);
+  
+  const isReaderStoryActive =
+    profile !== null &&
+    profile.picture.kind === "css" &&
+    !isProfileEditorOpen &&
+    !isAvatarEditorOpen &&
+    !isStoryAuthoringOpen;
+  
   const savedAvatar =
-  profile?.picture.kind === "css"
-    ? profile.picture.document
-    : null;
+    profile?.picture.kind === "css"
+      ? profile.picture.document
+      : null;
+  
+  const {
+    runtime,
+    saveError,
+    openChannel,
+    sendReaderMessage,
+  } = useStoryRuntime(
+    storyData,
+    isReaderStoryActive,
+    savedAvatar,
+  );
 
-  function updateProgress(nextProgress: StoryProgress) {
-    // Keep changes usable this session even if saving fails.
-    setProgress(nextProgress);
-  
-    const result = saveProgress(nextProgress);
-  
-    if (result.success === false) {
-      setProgressSaveError(
-        `Changes could not be saved to this browser: ${result.error}`,
-      );
-    } else {
-      setProgressSaveError("");
-    }
+  const messageTimestamps: Record<string, string> = {};
+
+  for (const message of runtime.deliveredMessages) {
+    messageTimestamps[message.id] = message.deliveredAt;
   }
-  
-  function selectChannel(channelId: string) {
-    updateProgress({
-      ...progress,
-      activeChannelId: channelId,
-    });
-  
-    // This first version uses one draft rather than per-channel drafts.
-    setMessageDraft("");
+
+  for (const message of runtime.readerMessages) {
+    messageTimestamps[message.id] = message.createdAt;
   }
-  
-  function submitReaderMessage() {
-  
-    const text = messageDraft.trim();
-  
-    if (!text) return;
-  
-    const now = new Date();
-  
-    const message: ReaderMessage = {
-      id: crypto.randomUUID(),
-      channelId: activeChannel.id,
-      authorId: "you",
-      time: now.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      text,
-      createdAt: now.toISOString(),
+
+  const availableChannels = storyData.channels.filter((channel) =>
+  runtime.unlockedChannelIds.includes(channel.id),
+);
+
+const activeChannel = getActiveChannel(
+  availableChannels,
+  runtime.activeChannelId,
+);
+
+// Characters shown in the member panel use their current
+// runtime visibility and current avatar.
+const visibleCharacters = storyData.characters
+  .filter((character) =>
+    runtime.characterStates.some(
+      (state) =>
+        state.characterId === character.id &&
+        state.visible,
+    ),
+  )
+  .map((character) => {
+    const state = runtime.characterStates.find(
+      (item) => item.characterId === character.id,
+    );
+
+    return {
+      ...character,
+      defaultAvatarId: state?.avatarId,
     };
+  });
+
+// All characters remain available for identifying message authors,
+// even if they are currently hidden from the member panel.
+const displayCharacters = [
+  ...storyData.characters,
+  {
+    id: "you",
+    name: profile?.displayName ?? "You",
+    initials: "Y",
+    role: "Reader",
+  },
+];
+
+const feedEntries = [
+  ...runtime.deliveredMessages
+    .filter((message) => message.channelId === activeChannel.id)
+    .map((message) => ({
+      timestamp: message.deliveredAt,
+      message: {
+        id: message.id,
+        channelId: message.channelId,
+        authorId: message.authorId,
+        text: message.text,
+
+        // Empty string explicitly means initials at delivery.
+        avatarId: message.avatarId ?? "",
+
+        time: new Date(message.deliveredAt).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      } satisfies StoryMessage,
+    })),
+
+  ...runtime.readerMessages
+    .filter((message) => message.channelId === activeChannel.id)
+    .map((message) => ({
+      timestamp: message.createdAt,
+      message: {
+        id: message.id,
+        channelId: message.channelId,
+        authorId: message.authorId,
+        text: message.text,
+        time: new Date(message.createdAt).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      } satisfies StoryMessage,
+    })),
+];
+
+const visibleMessages: StoryMessage[] = feedEntries
+  .sort(
+    (a, b) =>
+      Date.parse(a.timestamp) - Date.parse(b.timestamp),
+  )
+  .map((entry) => entry.message);
   
-    updateProgress({
-      ...progress,
-      activeChannelId: activeChannel.id,
-      readerMessages: [...progress.readerMessages, message],
-    });
-  
-    setMessageDraft("");
-  }
 
   function openProfileEditor() {
     if (!profile) return;
@@ -315,6 +342,28 @@ function App() {
     setIsProfileEditorOpen(false);
   }
 
+  function selectChannel(channelId: string) {
+    openChannel(channelId);
+    setMessageDraft("");
+  }
+  
+  function submitReaderMessage() {
+    const sent = sendReaderMessage(messageDraft);
+  
+    if (sent) {
+      setMessageDraft("");
+    }
+  }
+
+  if (import.meta.env.DEV && isStoryAuthoringOpen) {
+    return (
+      <StoryAuthoringPanel
+        onClose={() => setIsStoryAuthoringOpen(false)}
+      />
+    );
+  }
+  
+
   if (isAvatarEditorOpen) {
     return (
       <div className="avatar-editor-screen">
@@ -372,7 +421,7 @@ function App() {
         onEditProfile={openProfileEditor}
       >
         <ChannelList
-          channels={channels}
+          channels={availableChannels}
           activeChannelId={activeChannel.id}
           onSelectChannel={selectChannel}
         />
@@ -393,6 +442,8 @@ function App() {
           messages={visibleMessages}
           characters={displayCharacters}
           readerAvatar={savedAvatar}
+          announcements={runtime.avatarAnnouncements}
+          messageTimestamps={messageTimestamps}
         />
 
         <footer className="conversation-footer">
@@ -427,20 +478,30 @@ function App() {
             </div>
 
             <p id="reader-message-help" className="composer-help">
-              Messages are added to your local story only. Fictional
-              characters do not respond automatically. Changing channels
-              clears an unsent draft.
+              Messages belong to your local story. Some conversations may
+              respond through scripted events; replies are not interpreted
+              as free-form dialogue. Changing channels clears an unsent draft.
             </p>
           </form>
 
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              className="avatar-editor-toggle"
+              onClick={() => setIsStoryAuthoringOpen(true)}
+            >
+              Open authorship panel
+            </button>
+          )}
+
           <p className="progress-save-error" role="alert">
-            {progressSaveError}
+            {saveError}
           </p>
         </footer>
 
       </main>
 
-      <ProfilePanel characters={characters} />
+      <ProfilePanel characters={visibleCharacters} />
 
     </div>
   );

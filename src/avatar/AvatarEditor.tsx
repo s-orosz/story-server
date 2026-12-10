@@ -20,11 +20,16 @@ import type {
   AvatarShapeKind,
   TrianglePoints,
 } from "./types";
-import { getSelectionOutlinePath } from "./selectionGeometry";
+import {
+  getSelectionOutlinePath,
+  getShapesInSelectionRectangle,
+} from "./selectionGeometry";
+import type { SelectionRectangle } from "./selectionGeometry";
 import {
   downloadAvatarDocument,
   importAvatarFile,
 } from "./avatarFiles";
+
 
 type AvatarEditorProps = {
   document: AvatarDocument;
@@ -41,6 +46,7 @@ type DragState = {
     x: number;
     y: number;
   }[];
+  hasRecordedUndo?: boolean;
 };
 
 type NumericField = "x" | "y" | "width" | "height" | "rotation";
@@ -52,6 +58,22 @@ type DrawingGesture = {
   kind: "rectangle" | "ellipse";
   start: AvatarPoint;
 };
+
+type NativeEyeDropper = {
+  open: () => Promise<{ sRGBHex: string }>;
+};
+
+type NativeEyeDropperConstructor = new () => NativeEyeDropper;
+
+function getEyeDropperConstructor():
+  | NativeEyeDropperConstructor
+  | undefined {
+  return (
+    window as Window & {
+      EyeDropper?: NativeEyeDropperConstructor;
+    }
+  ).EyeDropper;
+}
 
 function AvatarEditor({
   document,
@@ -125,6 +147,30 @@ function AvatarEditor({
   const [exportName, setExportName] = useState("avatar");
   const [avatarFileMessage, setAvatarFileMessage] = useState("");
   const [isImportingAvatar, setIsImportingAvatar] = useState(false);
+
+  const shapeClipboardRef = useRef<AvatarShape[]>([]);
+
+  const undoHistoryRef = useRef<AvatarDocument[]>([]);
+  const redoHistoryRef = useRef<AvatarDocument[]>([]);
+
+  const [drawingColor, setDrawingColor] = useState(() => {
+    // labelNumber cannot establish creation order across shape types.
+    // The last shape in the document is a reasonable starting fallback.
+    return document.shapes[document.shapes.length - 1]?.fill ?? "#6473c9";
+  });
+  
+  const [eyedropperMessage, setEyedropperMessage] = useState("");
+  const [isPickingColor, setIsPickingColor] = useState(false);
+
+  const [selectionRectangle, setSelectionRectangle] =
+    useState<SelectionRectangle | null>(null);
+
+  const marqueeRef = useRef<{
+    pointerId: number;
+    start: AvatarPoint;
+    initialSelection: string[];
+    hasMoved: boolean;
+  } | null>(null);
 
   useEffect(() => {
     function handleAltDown(event: globalThis.KeyboardEvent) {
@@ -293,7 +339,7 @@ function AvatarEditor({
     shapeId: string,
     changes: Partial<AvatarShape>,
   ) {
-    onChange({
+    commitDocument({
       ...document,
       shapes: document.shapes.map((shape) =>
         shape.id === shapeId ? { ...shape, ...changes } : shape,
@@ -358,7 +404,7 @@ function AvatarEditor({
       width: Math.max(1, Math.abs(end.x - start.x)),
       height: Math.max(1, Math.abs(end.y - start.y)),
       rotation: 0,
-      fill: "#6473c9",
+      fill: drawingColor,
     };
   }
 
@@ -377,6 +423,8 @@ function AvatarEditor({
       labelNumber: nextNumber,
       layerId: resolvedActiveLayerId,
     };
+
+    setDrawingColor(completedShape.fill);
 
     const normalizedDocument = ensureAvatarLayers(document);
 
@@ -412,7 +460,7 @@ function AvatarEditor({
       );
     }
 
-    onChange({
+    commitDocument({
       ...normalizedDocument,
       shapes,
     });
@@ -484,7 +532,7 @@ function AvatarEditor({
         width,
         height,
         rotation: 0,
-        fill: "#6473c9",
+        fill: drawingColor,
         points,
       });
 
@@ -548,7 +596,7 @@ function AvatarEditor({
   }
 
   function updateSelectedColor(fill: string) {
-    onChange({
+    commitDocument({
       ...document,
       shapes: document.shapes.map((shape) =>
         selectedShapeIds.includes(shape.id)
@@ -563,7 +611,7 @@ function AvatarEditor({
   
     const opacity = Math.max(0, Math.min(100, percent)) / 100;
   
-    onChange({
+    commitDocument({
       ...document,
       shapes: document.shapes.map((shape) =>
         selectedShapeIds.includes(shape.id)
@@ -573,10 +621,25 @@ function AvatarEditor({
     });
   }
 
+  function updateSelectedBlur(value: number) {
+    if (!Number.isFinite(value)) return;
+  
+    const blur = Math.max(0, Math.min(32, value));
+  
+    commitDocument({
+      ...document,
+      shapes: document.shapes.map((shape) =>
+        selectedShapeIds.includes(shape.id)
+          ? { ...shape, blur }
+          : shape,
+      ),
+    });
+  }
+
   function deleteSelectedShape() {
     if (selectedShapeIds.length === 0) return;
 
-    onChange({
+    commitDocument({
       ...document,
       shapes: document.shapes.filter(
         (shape) => !selectedShapeIds.includes(shape.id),
@@ -619,7 +682,7 @@ function AvatarEditor({
       containedShapes.map((shape) => shape.id),
     );
 
-    onChange({
+    commitDocument({
       ...normalizedDocument,
       layers: remainingLayers,
       shapes: normalizedDocument.shapes.filter(
@@ -716,7 +779,7 @@ function AvatarEditor({
 
     remainingShapes.splice(insertionIndex, 0, ...movingShapes);
 
-    onChange({ ...document, shapes: remainingShapes });
+    commitDocument({ ...document, shapes: remainingShapes });
     setSelectedShapeIds(movingShapes.map((shape) => shape.id));
   }
 
@@ -750,7 +813,7 @@ function AvatarEditor({
       ),
     );
 
-    onChange({
+    commitDocument({
       ...normalizedDocument,
       layers: currentLayers,
       shapes,
@@ -819,6 +882,15 @@ function AvatarEditor({
     const deltaX = Math.round(event.clientX - drag.startPointerX);
     const deltaY = Math.round(event.clientY - drag.startPointerY);
 
+    if (deltaX === 0 && deltaY === 0 && !drag.hasRecordedUndo) {
+      return;
+    }
+    
+    if (!drag.hasRecordedUndo) {
+      recordUndoSnapshot();
+      drag.hasRecordedUndo = true;
+    }
+
     const startingPositions = new Map(
       drag.shapes.map((shape) => [shape.id, shape]),
     );
@@ -872,8 +944,59 @@ function AvatarEditor({
       return;
     }
 
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      event.key.toLowerCase() === "z"
+    ) {
+      event.preventDefault();
+    
+      if (event.shiftKey) {
+        redoArtwork();
+      } else {
+        undoArtwork();
+      }
+    
+      return;
+    }
+
     if (activeTool !== "select") return;
 
+    // Shape clipboard shortcuts.
+    // The input-field protection above this block preserves normal
+    // text copy, cut, and paste.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      switch (event.key.toLowerCase()) {
+        case "c":
+          if (selectedShapes.length === 0) return;
+
+          event.preventDefault();
+          copySelectedShapes();
+          return;
+
+        case "x":
+          if (selectedShapes.length === 0) return;
+
+          event.preventDefault();
+          copySelectedShapes();
+          deleteSelectedShape();
+          selectionAnchorRef.current = null;
+          return;
+
+        case "v":
+          if (shapeClipboardRef.current.length === 0) return;
+
+          event.preventDefault();
+          pasteShapes();
+          return;
+      }
+    }
+
+    // Preserve other browser and operating-system shortcuts.
     if (event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
@@ -920,7 +1043,7 @@ function AvatarEditor({
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
 
-    onChange({
+    commitDocument({
       ...document,
       shapes: document.shapes.map((shape) =>
         selectedShapeIds.includes(shape.id)
@@ -939,7 +1062,7 @@ function AvatarEditor({
     const currentLayers = normalizedDocument.layers!;
     const id = getNextLayerId(currentLayers);
 
-    onChange({
+    commitDocument({
       ...normalizedDocument,
       layers: [
         ...currentLayers,
@@ -968,7 +1091,7 @@ function AvatarEditor({
     const name = layerNameDraft.trim();
 
     if (name) {
-      onChange({
+      commitDocument({
         ...document,
         layers: layers.map((layer) =>
           layer.id === renamingLayerId
@@ -985,8 +1108,8 @@ function AvatarEditor({
   async function uploadReference(file: File) {
     setReferenceError("");
 
-    if (file.size > 100 * 1024) {
-      setReferenceError("Choose a reference image no larger than 100 KiB.");
+    if (file.size > 5 * 1024 * 1024) {
+      setReferenceError("Choose a reference image no larger than 5 MiB.");
       return;
     }
 
@@ -1189,6 +1312,282 @@ function AvatarEditor({
     }
   }
 
+  function copySelectedShapes() {
+    if (selectedShapes.length === 0) return;
+  
+    // Copy the data, including triangle points, rather than
+    // keeping references to the current document's shapes.
+    shapeClipboardRef.current = JSON.parse(
+      JSON.stringify(selectedShapes),
+    ) as AvatarShape[];
+  }
+  
+  function pasteShapes() {
+    if (shapeClipboardRef.current.length === 0) return;
+  
+    const normalizedDocument = ensureAvatarLayers(document);
+  
+    const counters: Record<AvatarShapeKind, number> = {
+      rectangle: 0,
+      ellipse: 0,
+      triangle: 0,
+    };
+  
+    for (const shape of normalizedDocument.shapes) {
+      counters[shape.kind] = Math.max(
+        counters[shape.kind],
+        shape.labelNumber ?? 0,
+      );
+    }
+  
+    const pastedShapes = shapeClipboardRef.current.map((shape) => {
+      counters[shape.kind] += 1;
+  
+      return {
+        ...shape,
+        id: crypto.randomUUID(),
+        layerId: resolvedActiveLayerId,
+        labelNumber: counters[shape.kind],
+        x: shape.x + 10,
+        y: shape.y + 10,
+        points: shape.points
+          ? shape.points.map((point) => ({ ...point })) as TrianglePoints
+          : undefined,
+      };
+    });
+  
+    // Append within the active layer, preserving layer stacking.
+    const shapes = normalizedDocument.layers!.flatMap((layer) => {
+      const existingShapes = normalizedDocument.shapes.filter(
+        (shape) => shape.layerId === layer.id,
+      );
+  
+      return layer.id === resolvedActiveLayerId
+        ? [...existingShapes, ...pastedShapes]
+        : existingShapes;
+    });
+  
+    commitDocument({
+      ...normalizedDocument,
+      shapes,
+    });
+  
+    setSelectedShapeIds(pastedShapes.map((shape) => shape.id));
+    selectionAnchorRef.current = pastedShapes[0].id;
+  
+    // Offset each subsequent paste another 10 pixels.
+    shapeClipboardRef.current = shapeClipboardRef.current.map(
+      (shape) => ({
+        ...shape,
+        x: shape.x + 10,
+        y: shape.y + 10,
+      }),
+    );
+  }
+
+  function cloneDocument(value: AvatarDocument): AvatarDocument {
+    return JSON.parse(JSON.stringify(value)) as AvatarDocument;
+  }
+  
+  function recordUndoSnapshot() {
+    undoHistoryRef.current = [
+      ...undoHistoryRef.current,
+      cloneDocument(document),
+    ].slice(-5);
+  
+    redoHistoryRef.current = [];
+  }
+  
+  function commitDocument(nextDocument: AvatarDocument) {
+    // Don't create an action if nothing actually changed.
+    if (JSON.stringify(nextDocument) === JSON.stringify(document)) {
+      return;
+    }
+  
+    recordUndoSnapshot();
+    onChange(nextDocument);
+  }
+  
+  function undoArtwork() {
+    const previousDocument = undoHistoryRef.current.pop();
+  
+    if (!previousDocument) return;
+  
+    redoHistoryRef.current = [
+      ...redoHistoryRef.current,
+      cloneDocument(document),
+    ].slice(-5);
+  
+    cancelDrawing();
+    dragRef.current = null;
+    setSelectedShapeIds([]);
+    selectionAnchorRef.current = null;
+    setRenamingLayerId(null);
+  
+    onChange(previousDocument);
+  }
+  
+  function redoArtwork() {
+    const nextDocument = redoHistoryRef.current.pop();
+  
+    if (!nextDocument) return;
+  
+    undoHistoryRef.current = [
+      ...undoHistoryRef.current,
+      cloneDocument(document),
+    ].slice(-5);
+  
+    cancelDrawing();
+    dragRef.current = null;
+    setSelectedShapeIds([]);
+    selectionAnchorRef.current = null;
+    setRenamingLayerId(null);
+  
+    onChange(nextDocument);
+  }
+
+  async function pickDrawingColor() {
+    const EyeDropperConstructor = getEyeDropperConstructor();
+  
+    if (!EyeDropperConstructor) {
+      setEyedropperMessage(
+        "Screen color sampling is unavailable in this browser. Use the color swatch instead.",
+      );
+      return;
+    }
+  
+    setIsPickingColor(true);
+    setEyedropperMessage("Choose a color from the canvas. Escape cancels.");
+  
+    try {
+      const result = await new EyeDropperConstructor().open();
+  
+      setDrawingColor(result.sRGBHex);
+      setEyedropperMessage(``);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setEyedropperMessage("");
+      } else {
+        setEyedropperMessage(
+          "Could not sample a color. Use the color swatch instead.",
+        );
+      }
+    } finally {
+      setIsPickingColor(false);
+    }
+  }
+
+  function startMarquee(event: PointerEvent<HTMLDivElement>) {
+    if (
+      activeTool !== "select" ||
+      !event.isPrimary ||
+      event.button !== 0
+    ) {
+      return;
+    }
+  
+    const target = event.target;
+  
+    // Preserve dragging directly on existing shapes.
+    if (
+      target instanceof Element &&
+      target.closest(".avatar-shape-target")
+    ) {
+      return;
+    }
+  
+    event.preventDefault();
+  
+    event.currentTarget
+      .closest<HTMLElement>(".avatar-editor")
+      ?.focus({ preventScroll: true });
+  
+    event.currentTarget.setPointerCapture(event.pointerId);
+  
+    const additive =
+      event.shiftKey || event.ctrlKey || event.metaKey;
+  
+    const initialSelection = additive ? [...selectedShapeIds] : [];
+    const start = getArtboardPoint(event);
+  
+    marqueeRef.current = {
+      pointerId: event.pointerId,
+      start,
+      initialSelection,
+      hasMoved: false,
+    };
+  
+    setSelectedShapeIds(initialSelection);
+  
+    if (!additive) {
+      selectionAnchorRef.current = null;
+    }
+  
+    setSelectionRectangle({
+      x: start.x,
+      y: start.y,
+      width: 0,
+      height: 0,
+    });
+  }
+  
+  function updateMarquee(event: PointerEvent<HTMLDivElement>) {
+    const marquee = marqueeRef.current;
+  
+    if (!marquee || marquee.pointerId !== event.pointerId) return;
+  
+    const end = getArtboardPoint(event);
+  
+    if (
+      Math.abs(end.x - marquee.start.x) >= 2 ||
+      Math.abs(end.y - marquee.start.y) >= 2
+    ) {
+      marquee.hasMoved = true;
+    }
+  
+    if (!marquee.hasMoved) return;
+  
+    const rectangle: SelectionRectangle = {
+      x: Math.min(marquee.start.x, end.x),
+      y: Math.min(marquee.start.y, end.y),
+      width: Math.abs(end.x - marquee.start.x),
+      height: Math.abs(end.y - marquee.start.y),
+    };
+  
+    const intersectingIds = getShapesInSelectionRectangle(
+      document.shapes,
+      rectangle,
+    );
+  
+    setSelectionRectangle(rectangle);
+  
+    setSelectedShapeIds(
+      Array.from(
+        new Set([...marquee.initialSelection, ...intersectingIds]),
+      ),
+    );
+  }
+  
+  function finishMarquee(event: PointerEvent<HTMLDivElement>) {
+    if (marqueeRef.current?.pointerId !== event.pointerId) return;
+  
+    // Include the final pointer position.
+    updateMarquee(event);
+  
+    marqueeRef.current = null;
+    setSelectionRectangle(null);
+  }
+  
+  function cancelMarquee(event: PointerEvent<HTMLDivElement>) {
+    const marquee = marqueeRef.current;
+  
+    if (!marquee || marquee.pointerId !== event.pointerId) return;
+  
+    setSelectedShapeIds(marquee.initialSelection);
+    marqueeRef.current = null;
+    setSelectionRectangle(null);
+  }
+
   return (
     <section
       className="avatar-editor"
@@ -1288,23 +1687,67 @@ function AvatarEditor({
                 </span>
               </button>
             ))}
+            <div className="avatar-drawing-color-tools">
+            <label className="avatar-drawing-color-label">
+              <span className="avatar-visually-hidden">
+                Color for new shapes
+              </span>
+
+              <input
+                type="color"
+                className="avatar-drawing-color-input"
+                value={drawingColor}
+                title="Color for new shapes"
+                disabled={isPickingColor}
+                onChange={(event) => {
+                  setDrawingColor(event.target.value);
+                  setEyedropperMessage("");
+                }}
+              />
+            </label>
+
+            <button
+              type="button"
+              className="avatar-add-shape"
+              aria-label="Sample drawing color from the screen"
+              title="Eyedropper: choose a color from the canvas"
+              disabled={isPickingColor}
+              onClick={() => {
+                void pickDrawingColor();
+              }}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="m15 6 3 3" />
+                <path d="m13 8-9 9v3h3l9-9" />
+                <path d="m12 7 5 5" />
+                <path d="m15 6 3-3a2.1 2.1 0 0 1 3 3l-3 3" />
+              </svg>
+            </button>
+            <p className="avatar-eyedropper-status" role="status">
+              {eyedropperMessage}
+            </p>
+          </div>
           </div>
 
           <div
             className="avatar-editing-canvas"
             style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}
-            onPointerDown={(event) => {
-              if (activeTool !== "select") return;
-              const target = event.target;
-
-              if (
-                target instanceof Element &&
-                !target.closest(".avatar-shape-target")
-              ) {
-                setSelectedShapeIds([]);
-                selectionAnchorRef.current = null;
-              }
-            }}
+            onPointerDown={startMarquee}
+            onPointerMove={updateMarquee}
+            onPointerUp={finishMarquee}
+            onPointerCancel={cancelMarquee}
+            onLostPointerCapture={cancelMarquee}
           >
             <AvatarPreview
               document={{
@@ -1345,6 +1788,7 @@ function AvatarEditor({
                     ...getShapeStyle(shape),
                     backgroundColor: "transparent",
                     opacity: 1,
+                    filter: "none",
                     outline: "none",
                   }}
                   onClick={(event) => {
@@ -1420,6 +1864,18 @@ function AvatarEditor({
                 ))}
               </div>
             )}
+            {activeTool === "select" && selectionRectangle && (
+              <div
+                className="avatar-marquee"
+                aria-hidden="true"
+                style={{
+                  left: selectionRectangle.x,
+                  top: selectionRectangle.y,
+                  width: selectionRectangle.width,
+                  height: selectionRectangle.height,
+                }}
+              />
+            )}
           </div>
           <p className="avatar-selection-help" role="status">
             {drawingMessage ||
@@ -1436,7 +1892,7 @@ function AvatarEditor({
               type="color"
               value={document.backgroundColor}
               onChange={(event) =>
-                onChange({
+                commitDocument({
                   ...document,
                   backgroundColor: event.target.value,
                 })
@@ -1602,6 +2058,29 @@ function AvatarEditor({
                     }
                   />
                 </label>
+                <label className="avatar-field">
+                  Edge blur (px)
+                  <input
+                    type="number"
+                    min="0"
+                    max="32"
+                    step="0.5"
+                    value={selectedShapes[0].blur ?? 0}
+                    onChange={(event) =>
+                      updateSelectedBlur(event.target.valueAsNumber)
+                    }
+                  />
+                </label>
+
+                {selectedShapes.some(
+                  (shape) =>
+                    (shape.blur ?? 0) !== (selectedShapes[0].blur ?? 0),
+                ) && (
+                  <p className="avatar-selection-help">
+                    Selected shapes have different blur values. Changing this
+                    field applies the value to all selected shapes.
+                  </p>
+                )}
               </div>
 
               {selectedShapes.some(
@@ -1624,7 +2103,7 @@ function AvatarEditor({
                   </p>
                 )}
 
-              <div className="avatar-toolbar">
+              <div className="avatar-toolbar avatar-properties-actions">
                 <button
                   type="button"
                   onClick={deleteSelectedShape}
@@ -1669,7 +2148,7 @@ function AvatarEditor({
             </label>
 
             <p className="avatar-selection-help">
-              Maximum 100 KiB. References are editor-only and are not included
+              Maximum 5 MiB. References are editor-only and are not included
               in your saved avatar.
             </p>
 

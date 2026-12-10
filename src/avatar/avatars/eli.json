@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "backgroundColor": "#c3eae2",
+  "shapes": [
+    {
+      "id": "06303497-5bde-43d0-a7ec-897971294301",
+      "kind": "ellipse",
+      "x": 35,
+      "y": 114,
+      "width": 157,
+      "height": 96,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 1,
+      "layerId": "1"
+    },
+    {
+      "id": "04b95f8c-6855-45fb-a808-512480fe6042",
+      "kind": "ellipse",
+      "x": 11,
+      "y": 164,
+      "width": 116,
+      "height": 54,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 2,
+      "layerId": "1"
+    },
+    {
+      "id": "b80c2727-1d9d-4773-b0f3-e8c218c5767d",
+      "kind": "ellipse",
+      "x": 135,
+      "y": 142,
+      "width": 83,
+      "height": 68,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 3,
+      "layerId": "1"
+    },
+    {
+      "id": "368eb3d2-8bc0-4cef-b35c-13a94f882d2a",
+      "kind": "ellipse",
+      "x": 185,
+      "y": 102,
+      "width": 52,
+      "height": 31,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 4,
+      "layerId": "1"
+    },
+    {
+      "id": "5c89b46b-a2de-4077-b8ce-cacfc8a9451b",
+      "kind": "ellipse",
+      "x": 26,
+      "y": 127,
+      "width": 67,
+      "height": 59,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 5,
+      "layerId": "1"
+    },
+    {
+      "id": "eaa2ab28-9f21-474d-86ee-fa9f37f325a8",
+      "kind": "ellipse",
+      "x": 26,
+      "y": 99,
+      "width": 108,
+      "height": 67,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 6,
+      "layerId": "1"
+    },
+    {
+      "id": "749a77c9-dc41-490e-8176-3b6f955e66cf",
+      "kind": "ellipse",
+      "x": 145,
+      "y": 29,
+      "width": 85,
+      "height": 45,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 7,
+      "layerId": "1"
+    },
+    {
+      "id": "e11171b8-6933-4d55-9d61-e3b834aca579",
+      "kind": "ellipse",
+      "x": 126,
+      "y": 45,
+      "width": 59,
+      "height": 28,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 8,
+      "layerId": "1"
+    },
+    {
+      "id": "3e9b6389-b014-40d2-a27f-fddfba928377",
+      "kind": "ellipse",
+      "x": 209,
+      "y": 29,
+      "width": 36,
+      "height": 23,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 9,
+      "layerId": "1"
+    },
+    {
+      "id": "643705a2-fe48-4ab2-90dc-4f57a5eda7aa",
+      "kind": "ellipse",
+      "x": 187,
+      "y": 24,
+      "width": 44,
+      "height": 30,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 10,
+      "layerId": "1"
+    },
+    {
+      "id": "235e2e86-cee0-4b5e-a0e7-4ff0dab221d0",
+      "kind": "ellipse",
+      "x": 140,
+      "y": 33,
+      "width": 23,
+      "height": 25,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 11,
+      "layerId": "1"
+    },
+    {
+      "id": "3c9134d2-5e36-4d93-9ba2-d44fbcd2f0de",
+      "kind": "ellipse",
+      "x": 10,
+      "y": 127,
+      "width": 56,
+      "height": 64,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 12,
+      "layerId": "1"
+    },
+    {
+      "id": "0945e44a-ca5c-4191-94f9-e9e6dec95562",
+      "kind": "ellipse",
+      "x": 179,
+      "y": 116,
+      "width": 29,
+      "height": 15,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 13,
+      "layerId": "1"
+    },
+    {
+      "id": "ec438f59-9cef-4c7b-adf9-e252d3b98e8a",
+      "kind": "ellipse",
+      "x": 219,
+      "y": 105,
+      "width": 31,
+      "height": 19,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 14,
+      "layerId": "1"
+    },
+    {
+      "id": "20b8aeb0-fc98-4c97-87f3-e562816fb346",
+      "kind": "ellipse",
+      "x": 214,
+      "y": 97,
+      "width": 24,
+      "height": 21,
+      "rotation": 0,
+      "fill": "#e3f1f5",
+      "labelNumber": 15,
+      "layerId": "1"
+    }
+  ],
+  "layers": [
+    {
+      "id": "1",
+      "name": "Layer 1"
+    }
+  ]
+}

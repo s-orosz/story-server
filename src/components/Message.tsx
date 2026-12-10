@@ -46,8 +46,7 @@ function Message({
           <span className="author-name">{author.name}</span>
 
           <span className="message-time">
-            {message.time}
-            {isReader ? " · Local time" : " · Story time"}
+            {message.time} · Local time
           </span>
         </div>
 

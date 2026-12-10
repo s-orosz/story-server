@@ -87,6 +87,17 @@ function validateShape(shape: AvatarShape): void {
     throw new Error("Shape opacity must be between 0 and 1.");
   }
 
+  if (
+    shape.blur !== undefined &&
+    (
+      !Number.isFinite(shape.blur) ||
+      shape.blur < 0 ||
+      shape.blur > 32
+    )
+  ) {
+    throw new Error("Shape blur must be between 0 and 32 pixels.");
+  }
+
   validateColor(shape.fill);
 }
 
@@ -108,6 +119,10 @@ function getShapeDeclarations(shape: AvatarShape) {
     height: `${shape.height}px`,
     backgroundColor: shape.fill,
     opacity: shape.opacity ?? 1,
+    filter:
+      (shape.blur ?? 0) > 0
+        ? `blur(${shape.blur}px)`
+        : "none",
     borderRadius: shape.kind === "ellipse" ? "50%" : "0",
     clipPath,
     transform: `rotate(${shape.rotation}deg)`,
@@ -146,6 +161,7 @@ export function generateAvatarCSS(document: AvatarDocument): string {
   height: ${styles.height};
   background-color: ${styles.backgroundColor};
   opacity: ${styles.opacity};
+  filter: ${styles.filter};
   border-radius: ${styles.borderRadius};
   clip-path: ${styles.clipPath};
   transform: ${styles.transform};
@@ -258,6 +274,11 @@ export function generateCompactAvatarCSS(
 
     if (rotation !== 0) {
       declarations.push(`transform: rotate(${rotation}deg);`);
+    }
+
+    // Add blur only when it is greater than zero.
+    if ((shape.blur ?? 0) > 0) {
+      declarations.push(`filter: ${styles.filter};`);
     }
 
     rules.push(

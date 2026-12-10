@@ -1,4 +1,4 @@
-import { union } from "polygon-clipping";
+import { union, intersection } from "polygon-clipping";
 import type { Polygon } from "polygon-clipping";
 import { getTrianglePoints } from "./types";
 import type { AvatarShape } from "./types";
@@ -118,4 +118,45 @@ export function getSelectionOutlinePath(
     )
     .filter(Boolean)
     .join(" ");
+}
+
+export type SelectionRectangle = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export function getShapesInSelectionRectangle(
+  shapes: AvatarShape[],
+  rectangle: SelectionRectangle,
+): string[] {
+  if (rectangle.width <= 0 || rectangle.height <= 0) {
+    return [];
+  }
+
+  // A small tolerance includes shapes that just touch the box.
+  const tolerance = 0.1;
+
+  const left = rectangle.x - tolerance;
+  const top = rectangle.y - tolerance;
+  const right = rectangle.x + rectangle.width + tolerance;
+  const bottom = rectangle.y + rectangle.height + tolerance;
+
+  const selectionPolygon: Polygon = [
+    [
+      [left, top],
+      [right, top],
+      [right, bottom],
+      [left, bottom],
+      [left, top],
+    ],
+  ];
+
+  return shapes
+    .filter(
+      (shape) =>
+        intersection(shapeToPolygon(shape), selectionPolygon).length > 0,
+    )
+    .map((shape) => shape.id);
 }
