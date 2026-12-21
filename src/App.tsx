@@ -24,7 +24,15 @@ import {
 } from "./persistence/saveProfile";
 import type { SaveProfileResult } from "./persistence/saveProfile";
 import StoryAuthoringPanel from "./authoring/StoryAuthoringPanel";
-import "./App.css";
+import {
+  THEME_OPTIONS,
+  useTheme,
+} from "./themes/useTheme";
+import type { ThemeId } from "./themes/useTheme";
+import "./AppV2.css";
+import "./themes/minimal-editorial.css";
+import "./themes/personal-desktop.css";
+import "./themes/dark-gallery.css";
 
 const AVATAR_STORAGE_KEY = "story-server:avatar:v1";
 
@@ -92,6 +100,7 @@ function loadSavedAvatar(): AvatarDocument | null {
 }
 
 function App() {
+  const { theme, chooseTheme, themeSaveError } = useTheme();
   const [messageDraft, setMessageDraft] = useState("");
 
   const [profile, setProfile] =
@@ -483,6 +492,28 @@ const visibleMessages: StoryMessage[] = feedEntries
               as free-form dialogue. Changing channels clears an unsent draft.
             </p>
           </form>
+
+          <div className="theme-picker">
+            <label htmlFor="story-theme">Appearance</label>
+
+            <select
+              id="story-theme"
+              value={theme}
+              onChange={(event) =>
+                chooseTheme(event.target.value as ThemeId)
+              }
+            >
+              {THEME_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            <p className="theme-picker-status" role="status">
+              {themeSaveError}
+            </p>
+          </div>
 
           {import.meta.env.DEV && (
             <button

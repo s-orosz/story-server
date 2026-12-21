@@ -1,0 +1,361 @@
+/* Personal Desktop: title bar, channel tabs, utility sidebar. */
+
+:root[data-theme="personal-desktop"] {
+    --surface-rail: #111315;
+    --surface-sidebar: #202326;
+    --surface-main: #181b1e;
+    --surface-hover: #2c3136;
+    --surface-selected: #303840;
+    --text-primary: #e8ecef;
+    --text-secondary: #adb7bf;
+    --accent: #a6c6df;
+    --border: #3b4249;
+    --control-border: #7f8d98;
+    --error: #efb0ae;
+  }
+  
+  :root[data-theme="personal-desktop"] .server-app {
+    grid-template-columns: minmax(0, 1fr) 210px;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  
+  :root[data-theme="personal-desktop"] .server-rail {
+    display: none;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-sidebar {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-template-rows: auto auto;
+    overflow: visible;
+    border-bottom: 1px solid var(--border);
+  }
+  
+  :root[data-theme="personal-desktop"] .server-heading {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 20px;
+    padding: 14px 20px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: #171a1d;
+  }
+  
+  :root[data-theme="personal-desktop"] .server-heading h1 {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 650;
+  }
+  
+  :root[data-theme="personal-desktop"] .server-heading p {
+    margin: 0;
+    font-size: 0.75rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-navigation {
+    grid-column: 1;
+    grid-row: 2;
+    flex: initial;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 12px;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-navigation .section-label,
+  :root[data-theme="personal-desktop"] .channel-hash,
+  :root[data-theme="personal-desktop"] .intro-symbol,
+  :root[data-theme="personal-desktop"] .conversation-header h2 > span[aria-hidden="true"] {
+    display: none;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-list {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    width: max-content;
+    min-height: 60px;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-list > li {
+    display: flex;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-button {
+    width: auto;
+    min-height: 60px;
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    font-size: 0.85rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-button:hover {
+    background: var(--surface-hover);
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-button.is-active {
+    border-bottom-color: var(--accent);
+    background: #252b30;
+    color: var(--text-primary);
+    box-shadow: none;
+  }
+  
+  :root[data-theme="personal-desktop"] .reader-profile.reader-profile-button {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 60px;
+    padding: 8px 16px;
+    border: 0;
+    border-left: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+  }
+  
+  :root[data-theme="personal-desktop"] .reader-profile-button:hover {
+    background: var(--surface-hover);
+  }
+  
+  :root[data-theme="personal-desktop"] .reader-name {
+    font-size: 0.8rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .reader-status {
+    font-size: 0.65rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .conversation {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  
+  :root[data-theme="personal-desktop"] .conversation-header {
+    padding: 16px 24px;
+    background: #1c2023;
+  }
+  
+  :root[data-theme="personal-desktop"] .conversation-header h2 {
+    font-size: 0.85rem;
+    font-weight: 650;
+  }
+  
+  :root[data-theme="personal-desktop"] .conversation-header p {
+    font-size: 0.75rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-feed {
+    padding: 28px 24px 40px;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-introduction,
+  :root[data-theme="personal-desktop"] .story-divider,
+  :root[data-theme="personal-desktop"] .message-list {
+    width: 100%;
+    max-width: 860px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  
+  :root[data-theme="personal-desktop"] .channel-introduction h3 {
+    font-size: clamp(1.2rem, 2vw, 1.5rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-list {
+    gap: 22px;
+  }
+  
+  :root[data-theme="personal-desktop"] .message {
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  
+  :root[data-theme="personal-desktop"] .author-name {
+    font-size: 0.85rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-time {
+    font-size: 0.65rem;
+    font-variant-numeric: tabular-nums;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-text {
+    color: #dde3e7;
+    font-size: 0.9rem;
+    line-height: 1.75;
+  }
+  
+  :root[data-theme="personal-desktop"] .avatar-announcement-card {
+    grid-template-columns: minmax(0, 1fr) 96px;
+    align-items: center;
+    gap: 20px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #20262b;
+  }
+  
+  :root[data-theme="personal-desktop"] .avatar-announcement-heading {
+    display: grid;
+    justify-content: start;
+    gap: 8px;
+    min-width: 0;
+  }
+  
+  :root[data-theme="personal-desktop"] .avatar-announcement-heading p {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .avatar-announcement-heading strong {
+    color: var(--text-primary);
+  }
+  
+  :root[data-theme="personal-desktop"] .avatar-announcement-picture,
+  :root[data-theme="personal-desktop"] .avatar-announcement-initials {
+    border-radius: 6px;
+  }
+  
+  :root[data-theme="personal-desktop"] .conversation-footer {
+    padding: 16px 24px;
+    background: #1c2023;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-composer,
+  :root[data-theme="personal-desktop"] .theme-picker {
+    max-width: 860px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-composer label {
+    font-size: 0.75rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-composer textarea {
+    min-height: 76px;
+    border-radius: 4px;
+    background: #14181b;
+    font-size: 0.85rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-composer-actions {
+    justify-content: flex-end;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-composer-actions button {
+    border-radius: 4px;
+    background: #29343d;
+    font-size: 0.8rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .message-composer-actions button:hover {
+    border-color: var(--accent);
+    background: #354550;
+  }
+  
+  :root[data-theme="personal-desktop"] .member-sidebar {
+    grid-column: 2;
+    grid-row: 2;
+    display: block;
+    min-width: 0;
+    padding: 22px 16px;
+    border-left: 1px solid var(--border);
+  }
+  
+  :root[data-theme="personal-desktop"] .member-name {
+    font-size: 0.8rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .member-role {
+    font-size: 0.65rem;
+  }
+  
+  :root[data-theme="personal-desktop"] .profile-setup-card,
+  :root[data-theme="personal-desktop"] .profile-picture-options,
+  :root[data-theme="personal-desktop"] .avatar-properties-panel,
+  :root[data-theme="personal-desktop"] .avatar-controls,
+  :root[data-theme="personal-desktop"] .avatar-layer-group {
+    border-radius: 4px;
+  }
+  
+  @media (max-width: 1000px) {
+    :root[data-theme="personal-desktop"] .server-app {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+  
+    :root[data-theme="personal-desktop"] .member-sidebar {
+      display: none;
+    }
+  }
+  
+  @media (max-width: 700px) {
+    :root[data-theme="personal-desktop"] .channel-sidebar {
+      grid-template-columns: minmax(0, 1fr) 140px;
+      max-height: none;
+    }
+  
+    :root[data-theme="personal-desktop"] .server-heading {
+      padding: 12px 16px;
+    }
+  
+    :root[data-theme="personal-desktop"] .server-heading p {
+      display: none;
+    }
+  
+    :root[data-theme="personal-desktop"] .channel-navigation {
+      padding: 0 6px;
+    }
+  
+    :root[data-theme="personal-desktop"] .channel-list {
+      gap: 0;
+      min-height: 56px;
+    }
+  
+    :root[data-theme="personal-desktop"] .channel-button {
+      min-height: 56px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+    }
+  
+    :root[data-theme="personal-desktop"] .reader-profile.reader-profile-button {
+      min-height: 56px;
+      padding: 8px 10px;
+    }
+  
+    :root[data-theme="personal-desktop"] .reader-profile .profile-picture,
+    :root[data-theme="personal-desktop"] .reader-profile .saved-reader-avatar,
+    :root[data-theme="personal-desktop"] .reader-profile > .avatar {
+      display: none;
+    }
+  
+    :root[data-theme="personal-desktop"] .conversation-header {
+      padding: 14px 16px;
+    }
+  
+    :root[data-theme="personal-desktop"] .message-feed {
+      padding: 24px 16px 32px;
+    }
+  
+    :root[data-theme="personal-desktop"] .conversation-footer {
+      padding: 12px 16px;
+    }
+  
+    :root[data-theme="personal-desktop"] .avatar-announcement-card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
